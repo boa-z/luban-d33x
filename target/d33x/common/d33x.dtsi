@@ -1,0 +1,1823 @@
+/*
+ * Copyright (C) 2020-2026 ArtInChip Technology Co., Ltd.
+ *
+ * This file is dual-licensed: you can use it either under the terms
+ * of the GPL or the X11 license, at your option. Note that this dual
+ * licensing only applies to this file, and not this project as a
+ * whole.
+ *
+ *  a) This library is free software; you can redistribute it and/or
+ *     modify it under the terms of the GNU General Public License as
+ *     published by the Free Software Foundation; either version 2 of the
+ *     License, or (at your option) any later version.
+ *
+ *     This library is distributed in the hope that it will be useful,
+ *     but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *     GNU General Public License for more details.
+ *
+ * Or, alternatively,
+ *
+ *  b) Permission is hereby granted, free of charge, to any person
+ *     obtaining a copy of this software and associated documentation
+ *     files (the "Software"), to deal in the Software without
+ *     restriction, including without limitation the rights to use,
+ *     copy, modify, merge, publish, distribute, sublicense, and/or
+ *     sell copies of the Software, and to permit persons to whom the
+ *     Software is furnished to do so, subject to the following
+ *     conditions:
+ *
+ *     The above copyright notice and this permission notice shall be
+ *     included in all copies or substantial portions of the Software.
+ *
+ *     THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+ *     EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES
+ *     OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+ *     NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+ *     HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+ *     WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+ *     FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+ *     OTHER DEALINGS IN THE SOFTWARE.
+ */
+
+#include <dt-bindings/clock/artinchip,aic-cmu-v30.h>
+#include <dt-bindings/reset/artinchip,aic-reset-v30.h>
+#include <dt-bindings/dma/d33x-dma.h>
+#include <dt-bindings/interrupt-controller/irq.h>
+#include <dt-bindings/thermal/thermal.h>
+#include <dt-bindings/display/artinchip,aic-disp.h>
+
+/ {
+	#address-cells = <2>;
+	#size-cells = <2>;
+
+	cpus {
+		#address-cells = <1>;
+		#size-cells = <0>;
+		timebase-frequency = <4000000>;
+		gtc-base = <0x09050000>;
+
+		cpu_opp_table: cpu_opp_table {
+			compatible = "operating-points-v2";
+			opp-shared;
+
+			opp-150000000 {
+				opp-hz = /bits/ 64 <150000000>;
+			};
+
+			opp-200000000 {
+				opp-hz = /bits/ 64 <200000000>;
+			};
+
+			opp-300000000 {
+				opp-hz = /bits/ 64 <300000000>;
+			};
+
+			opp-600000000 {
+				opp-hz = /bits/ 64 <600000000>;
+			};
+
+			opp-1200000000 {
+				opp-hz = /bits/ 64 <1200000000>;
+			};
+		};
+
+		cpu0: cpu@0 {
+			device_type = "cpu";
+			reg = <0>;
+			status = "okay";
+			compatible = "riscv";
+			#cooling-cells = <2>;
+			riscv,isa = "rv64imafdc_sscofpmf_sstc_svpbmt_zicbom";
+			mmu-type = "riscv,sv39";
+			riscv,cbom-block-size = <64>;
+			cpu-icache = "32KB";
+			cpu-dcache = "32KB";
+			cpu-tlb = "1024 4-ways";
+			cpu-cacheline = "64Bytes";
+			operating-points-v2 = <&cpu_opp_table>;
+			clocks = <&cmu CLK_CPU0>;
+			cpu0_intc: interrupt-controller {
+				#interrupt-cells = <1>;
+				compatible = "riscv,cpu-intc";
+				interrupt-controller;
+			};
+		};
+
+		cpu1: cpu@1 {
+			device_type = "cpu";
+			reg = <1>;
+			status = "okay";
+			compatible = "riscv";
+			riscv,isa = "rv64imafdc_sscofpmf_sstc_svpbmt_zicbom";
+			mmu-type = "riscv,sv39";
+			riscv,cbom-block-size = <64>;
+			cpu-icache = "32KB";
+			cpu-dcache = "32KB";
+			cpu-tlb = "1024 4-ways";
+			cpu-cacheline = "64Bytes";
+			operating-points-v2 = <&cpu_opp_table>;
+			clocks = <&cmu CLK_CPU1>;
+			cpu1_intc: interrupt-controller {
+				#interrupt-cells = <1>;
+				compatible = "riscv,cpu-intc";
+				interrupt-controller;
+			};
+		};
+	};
+
+	thermal-zones {
+		aic_tsen_cpu: aic-tsen-cpu {
+			status = "disabled";
+			polling-delay-passive = <1000>;
+			polling-delay = <1000>;
+			thermal-sensors = <&tsen 0>;
+
+			trips {
+				cpu_alert: cpu-alert {
+					temperature = <90000>;
+					hysteresis = <5000>;
+					type = "passive";
+				};
+
+				bus_alert: bus-alert {
+					temperature = <100000>;
+					hysteresis = <5000>;
+					type = "passive";
+				};
+
+				cpu_crit: cpu-crit {
+					temperature = <105000>;
+					hysteresis = <0>;
+					type = "critical";
+				};
+			};
+
+			cooling-maps {
+				map0 {
+					trip = <&cpu_alert>;
+					cooling-device = <&cpu0 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
+				};
+				map1 {
+					trip = <&bus_alert>;
+					cooling-device = <&bus_ahb 0 1>;
+				};
+			};
+		};
+	};
+
+	cpufreq: cpufreq {
+		compatible = "artinchip,aic-cpufreq";
+		clocks = <&cmu CLK_CPU_SRC>;
+		clock-names = "cpu";
+		status = "disabled";
+	};
+
+	clocks {
+		clk_24m: clock-hosc {
+			#clock-cells = <0>;
+			compatible = "fixed-clock";
+			clock-frequency = <24000000>;
+			clock-output-names = "clk_24m";
+		};
+
+		clk_32k: clock-losc {
+			#clock-cells = <0>;
+			compatible = "fixed-clock";
+			clock-frequency = <32768>;
+			clock-output-names = "clk_32k";
+		};
+	};
+
+	soc {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		compatible = "simple-bus";
+		ranges;
+		dma-noncoherent;
+
+		clint0: clint@24000000 {
+			compatible = "riscv,clint0";
+			interrupts-extended = <&cpu0_intc 3 &cpu0_intc 7>,
+					      <&cpu1_intc 3 &cpu1_intc 7>;
+			reg = <0x0 0x24000000 0x0 0x10000>;
+			clint,has-no-64bit-mmio;
+		};
+
+		plic0: interrupt-controller@20000000 {
+			#interrupt-cells = <2>;
+			compatible = "thead,c900-plic";
+			interrupt-controller;
+			interrupts-extended = <&cpu0_intc 0xffffffff &cpu0_intc 9>,
+					      <&cpu1_intc 0xffffffff &cpu1_intc 9>;
+			reg = <0x0 0x20000000 0x0 0x300000>;
+			reg-names = "control";
+			riscv,max-priority = <7>;
+			riscv,ndev=<159>;
+		};
+
+		dma0: dma-controller@10000000 {
+			compatible = "artinchip,aic-dma-v2.0";
+			reg = <0x0 0x10000000 0x0 0x1000>;
+			interrupts-extended = <&plic0 64 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cmu CLK_DMA0>;
+			resets = <&rst RESET_DMA0>;
+			#dma-cells = <1>;
+			aic,dma_chan_num = <12>;
+			status = "okay";
+		};
+
+		dma1: dma-controller@10001000 {
+			compatible = "artinchip,aic-dma-v2.0";
+			reg = <0x0 0x10001000 0x0 0x1000>;
+			interrupts-extended = <&plic0 65 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cmu CLK_DMA1>;
+			resets = <&rst RESET_DMA1>;
+			#dma-cells = <1>;
+			aic,dma_chan_num = <4>;
+			status = "okay";
+		};
+
+		crypto: crypto-engine@10020000 {
+			compatible = "artinchip,aic-crypto-v3.0";
+			reg = <0x0 0x10020000 0x0 0x1000>;
+			interrupts-extended = <&plic0 67 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cmu CLK_CE>;
+			clock-rate = <200000000>;
+			resets = <&rst RESET_CE>;
+			status = "okay";
+		};
+
+		aicudc: udc@10200000 {
+			compatible = "artinchip,aic-udc-v4.0";
+			reg = <0x0 0x10200000 0x0 0x10000>;
+			interrupts-extended = <&plic0 68 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cmu CLK_USB_DEV>;
+			clock-names = "udc_clk";
+			resets = <&rst RESET_USB_DEV>;
+			reset-names = "aicudc";
+			phys = <&usbphy0>;
+			phy-names = "usb2-phy";
+			aic,num-ep = <8>;
+			aic,total-fifo-size = <0x2000>;
+			aic,rx-fifo-size = <0x119>;
+			aic,tx-fifo-size = <0x10>, <0x100>, <0x80>, <0x80>, <0x80>, <0x80>, <0x80>, <0x80>;
+			status = "disabled";
+		};
+
+		usbh0: usb@10210000 {
+			compatible = "artinchip,aic-usbh-v1.0";
+			reg = <0x0 0x10210000 0x0 0x400>, <0x0 0x10210800 0x0 0x100>;
+			interrupts-extended = <&plic0 69 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cmu CLK_USBH0>;
+			clock-names = "usbh";
+			resets = <&rst RESET_USBH0>;
+			reset-names = "usbh";
+			dr_mode = "host";
+			phys = <&usbphy0>;
+			phy-names = "usb2-phy";
+			status = "disabled";
+
+			#address-cells = <2>;
+			#size-cells = <2>;
+			ranges;
+			ohci0 {
+				compatible = "artinchip,aic-ohci-v1.0";
+				reg = <0x0 0x10210400 0x0 0x400>;
+				interrupts-extended = <&plic0 70 IRQ_TYPE_LEVEL_HIGH>;
+			};
+		};
+
+		usbh1: usb@10220000 {
+			compatible = "artinchip,aic-usbh-v1.0";
+			reg = <0x0 0x10220000 0x0 0x400>, <0x0 0x10220800 0x0 0x100>;
+			interrupts-extended = <&plic0 71 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cmu CLK_USBH1>;
+			clock-names = "usbh";
+			resets = <&rst RESET_USBH1>;
+			reset-names = "usbh";
+			dr_mode = "host";
+			phys = <&usbphy1>, <&usbphy0>;
+			phy-names = "usb2-phy", "ext-phy";
+			status = "disabled";
+
+			#address-cells = <2>;
+			#size-cells = <2>;
+			ranges;
+			ohci1 {
+				compatible = "artinchip,aic-ohci-v1.0";
+				reg = <0x0 0x10220400 0x0 0x400>;
+				interrupts-extended = <&plic0 72 IRQ_TYPE_LEVEL_HIGH>;
+			};
+		};
+
+		usbphy: phy {
+			compatible = "artinchip,aic-usb-phy-v2.0";
+			aic,syscfg = <&syscfg>;
+			status = "okay";
+
+			usbphy0: usb-phy-0 {
+				#phy-cells = <0>;
+				aic,phy-index = <0>;
+				clocks = <&cmu CLK_USB_PHY0>;
+				clock-names = "phyclk";
+				resets = <&rst RESET_USB_PHY0>;
+				reset-names = "usbphy";
+			};
+
+			usbphy1: usb-phy-1 {
+				#phy-cells = <0>;
+				aic,phy-index = <1>;
+				resets = <&rst RESET_USB_PHY1>;
+				reset-names = "usbphy";
+			};
+		};
+
+		mac0: ethernet@10280000 {
+			compatible = "artinchip,aic-mac-v1.3";
+			reg = <0x0 0x10280000 0x0 0x10000>;
+			interrupts-extended = <&plic0 73 IRQ_TYPE_LEVEL_HIGH>;
+			interrupt-names = "macirq";
+			clocks = <&cmu CLK_EMAC0>;
+			clock-names = "mac";
+			resets = <&rst RESET_EMAC0>;
+			reset-names = "mac";
+			status = "disabled";
+		};
+
+		mac1: ethernet@10290000 {
+			compatible = "artinchip,aic-mac-v1.3";
+			reg = <0x0 0x10290000 0x0 0x10000>;
+			interrupts-extended = <&plic0 74 IRQ_TYPE_LEVEL_HIGH>;
+			interrupt-names = "macirq";
+			clocks = <&cmu CLK_EMAC1>;
+			clock-names = "mac";
+			resets = <&rst RESET_EMAC1>;
+			reset-names = "mac";
+			status = "disabled";
+		};
+
+		mac2: ethernet@102A0000 {
+			compatible = "artinchip,aic-mac-v1.3";
+			reg = <0x0 0x102A0000 0x0 0x10000>;
+			interrupts-extended = <&plic0 75 IRQ_TYPE_LEVEL_HIGH>;
+			interrupt-names = "macirq";
+			clocks = <&cmu CLK_EMAC2>;
+			clock-names = "mac";
+			resets = <&rst RESET_EMAC2>;
+			reset-names = "mac";
+			status = "disabled";
+		};
+
+		spi0: spi@10400000 {
+			compatible = "artinchip,aic-spi-v3.4";
+			reg = <0x0 0x10400000 0x0 0x1000>;
+			interrupts-extended = <&plic0 80 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cmu CLK_QSPI0>;
+			resets = <&rst RESET_QSPI0>;
+			dmas = <&dma0 DMA_SPI0>, <&dma0 DMA_SPI0>;
+			dma-names = "rx", "tx";
+			#address-cells = <1>;
+			#size-cells = <0>;
+			spi-max-frequency = <200000000>;
+			num-cs = <2>;
+			aic,rx-samp-dly = <180>; //dly degree: "0", "90", "180",...,"1080" rx data sample delay mode
+			aic,tx-data-dly = <0>; //dly degree: "0",tx data sample none delay, or "180" delay half cyc
+			aic,tx-clk-dly = <0>; //dly degree: "0", "90", "180", "270", "360" tx clk delay mode
+			aic,dtr-tx-dly-chain = <4>;
+			aic,dtr-rx-dly-chain = <16>;
+			status = "disabled";
+		};
+
+		spi1: spi@10401000 {
+			compatible = "artinchip,aic-spi-v3.4";
+			reg = <0x0 0x10401000 0x0 0x1000>;
+			interrupts-extended = <&plic0 81 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cmu CLK_QSPI1>;
+			resets = <&rst RESET_QSPI1>;
+			dmas = <&dma0 DMA_SPI1>, <&dma0 DMA_SPI1>;
+			dma-names = "rx", "tx";
+			#address-cells = <1>;
+			#size-cells = <0>;
+			spi-max-frequency = <24000000>;
+			num-cs = <2>;
+			aic,rx-samp-dly = <180>; //dly degree: "0", "90", "180",...,"1080" rx data sample delay mode
+			aic,tx-data-dly = <0>; //dly degree: "0",tx data sample none delay, or "180" delay half cyc
+			aic,tx-clk-dly = <0>; //dly degree: "0", "90", "180", "270", "360" tx clk delay mode
+			aic,dtr-tx-dly-chain = <4>;
+			aic,dtr-rx-dly-chain = <16>;
+			status = "disabled";
+		};
+
+		spi2: spi@10402000 {
+			compatible = "artinchip,aic-spi-v3.4";
+			reg = <0x0 0x10402000 0x0 0x1000>;
+			interrupts-extended = <&plic0 82 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cmu CLK_QSPI2>;
+			resets = <&rst RESET_QSPI2>;
+			dmas = <&dma0 DMA_SPI2>, <&dma0 DMA_SPI2>;
+			dma-names = "rx", "tx";
+			#address-cells = <1>;
+			#size-cells = <0>;
+			spi-max-frequency = <24000000>;
+			num-cs = <2>;
+			aic,rx-samp-dly = <180>; //dly degree: "0", "90", "180",...,"1080" rx data sample delay mode
+			aic,tx-data-dly = <0>; //dly degree: "0",tx data sample none delay, or "180" delay half cyc
+			aic,tx-clk-dly = <0>; //dly degree: "0", "90", "180", "270", "360" tx clk delay mode
+			aic,dtr-tx-dly-chain = <4>;
+			aic,dtr-rx-dly-chain = <16>;
+			status = "disabled";
+		};
+
+		spi3: spi@10403000 {
+			compatible = "artinchip,aic-spi-v3.4";
+			reg = <0x0 0x10403000 0x0 0x1000>;
+			interrupts-extended = <&plic0 83 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cmu CLK_QSPI3>;
+			resets = <&rst RESET_QSPI3>;
+			dmas = <&dma0 DMA_SPI3>, <&dma0 DMA_SPI3>;
+			dma-names = "rx", "tx";
+			#address-cells = <1>;
+			#size-cells = <0>;
+			spi-max-frequency = <24000000>;
+			num-cs = <2>;
+			aic,rx-samp-dly = <180>; //dly degree: "0", "90", "180",...,"1080" rx data sample delay mode
+			aic,tx-data-dly = <0>; //dly degree: "0",tx data sample none delay, or "180" delay half cyc
+			aic,tx-clk-dly = <0>; //dly degree: "0", "90", "180", "270", "360" tx clk delay mode
+			aic,dtr-tx-dly-chain = <4>;
+			aic,dtr-rx-dly-chain = <16>;
+			status = "disabled";
+		};
+
+		sdmc0: sdmc@10440000 {
+			compatible = "artinchip,aic-sdmc";
+			reg = <0x0 0x10440000 0x0 0x1000>;
+			interrupts-extended = <&plic0 84 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cmu CLK_SDMC0>;
+			resets = <&rst RESET_SDMC0>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			aic,driver-phase = <3>;
+			max-frequency = <100000000>;
+			bus-width = <4>;
+			fifo-depth = <128>;
+			status = "disabled";
+		};
+
+		sdmc1: sdmc@10450000 {
+			compatible = "artinchip,aic-sdmc";
+			reg = <0x0 0x10450000 0x0 0x1000>;
+			interrupts-extended = <&plic0 85 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cmu CLK_SDMC1>;
+			resets = <&rst RESET_SDMC1>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			aic,driver-phase = <3>;
+			max-frequency = <100000000>;
+			bus-width = <4>;
+			fifo-depth = <128>;
+			status = "disabled";
+		};
+
+		sdmc2: sdmc@10460000 {
+			compatible = "artinchip,aic-sdmc";
+			reg = <0x0 0x10460000 0x0 0x1000>;
+			interrupts-extended = <&plic0 86 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cmu CLK_SDMC2>;
+			resets = <&rst RESET_SDMC2>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			aic,driver-phase = <3>;
+			max-frequency = <100000000>;
+			bus-width = <4>;
+			fifo-depth = <128>;
+			status = "disabled";
+		};
+
+		cmu: clock@18020000 {
+			compatible = "artinchip,aic-cmu-v3.1";
+			reg = <0 0x18020000 0 0x1000>, <0 0x08020000 0 0x1000>;
+			clocks = <&clk_24m>, <&clk_32k>;
+			clock-names = "clk_24m", "clk_32k";
+			#clock-cells = <1>;
+			/* set CPU clk src to DPLL0 and AXI1 clk src to PLL_INT0 */
+			assigned-clocks = <&cmu CLK_CPU_SRC>, <&cmu CLK_AXI1>;
+			assigned-clock-parents = <&cmu CLK_DPLL0>, <&cmu CLK_PLL_INT0>;
+			assigned-clock-rates = <1200000000>, <0>;
+			status = "okay";
+		};
+
+		rst: reset@18020004 {
+			compatible = "artinchip,aic-reset-v3.1";
+			reg = <0 0x18020000 0 0x1000>, <0 0x08020000 0 0x1000>;
+			aic,cross-zone = <RST_CROSS_ZONE>;
+			#reset-cells = <1>;
+			status = "okay";
+		};
+
+		rtc: rtc@09030000 {
+			compatible = "artinchip,aic-rtc-v2.1";
+			reg = <0x0 0x09030000 0x0 0xfc 0x0 0x09030800 0x0 0xfc>;
+			interrupts-extended = <&plic0 33 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cmu CLK_R_RTC>;
+			/* default time: 2020-05-20 */
+			start-year = <2020>;
+			start-month = <5>;
+			start-day = <20>;
+			status = "okay";
+		};
+
+		mtop: mtop@184FF000 {
+			compatible = "artinchip,aic-mtop-v4.0";
+			reg = <0x0 0x184FF000 0x0 0x1000>;
+			interrupts-extended = <&plic0 111 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cmu CLK_MTOP>;
+			resets = <&rst RESET_MTOP>;
+			status = "okay";
+		};
+
+		axicfg: axicfg@184FE000 {
+			compatible = "artinchip,aic-axicfg-v2.1";
+			reg = <0x0 0x184FE000 0x0 0x1000>;
+			status = "okay";
+
+			/*
+			 * Per-port QoS applied at probe time (all disabled by default)
+			 * Format: <group G port P qos_sel qos_val>
+			 *   qos_sel: 0 = pass through master QoS, 1 = use qos_val
+			 *   qos_val: 0~15, larger value = higher priority
+			 * Port map: G0: cpu dma0 dma1 ce harb0 harb1
+			 *           G1: rtss    G2: ve
+			 *           G3: de dvp mipi_csi mipi_dsi_rx lvds_rx
+			 *           G4: dit ge
+			 */
+			artinchip,port-qos = <
+				0 0  1 4   /* G0P0 cpu          */
+				0 1  1 4   /* G0P1 dma0         */
+				0 2  1 4   /* G0P2 dma1         */
+				0 3  1 4   /* G0P3 ce           */
+				0 4  1 8   /* G0P4 harb0        */
+				0 5  1 7   /* G0P5 harb1        */
+				1 0  1 4   /* G1P0 rtss         */
+				2 0  1 9    /* G2P0 ve           */
+				// 3 0  1 15   /* G3P0 de           */
+				// 3 1  1 10   /* G3P1 dvp          */
+				// 3 2  1 10   /* G3P2 mipi_csi     */
+				// 3 3  1 10   /* G3P3 mipi_dsi_rx  */
+				// 3 4  1 10   /* G3P4 lvds_rx      */
+				// 4 0  1 12   /* G4P0 dit          */
+				// 4 1  1 9    /* G4P1 ge           */
+			>;
+		};
+
+		spienc: spienc@1040F000 {
+			compatible = "artinchip,aic-spienc-v1.0";
+			reg = <0x0 0x1040F000 0x0 0x1000>;
+			interrupts-extended = <&plic0 79 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cmu CLK_SPIENC>;
+			resets = <&rst RESET_SPIENC>;
+			aic,spienc-tweak = <0>;
+			status = "disabled";
+		};
+
+		syscfg: syscfg@18000000 {
+			compatible = "artinchip,aic-syscfg-v2.1", "artinchip,aic-syscfg", "syscon";
+			reg = <0x0 0x18000000 0x0 0x1000>;
+			clocks = <&cmu CLK_SYSCFG>;
+			status = "okay";
+		};
+
+		mailbox0: ap2rt@104F0000 {
+			#mbox-cells = <1>;
+			compatible = "artinchip,aic-mailbox-v1.0";
+			reg = <0x0 0x104F0000 0x0 0x1000>;
+			interrupts-extended = <&plic0 88 IRQ_TYPE_LEVEL_HIGH>;
+			status = "disabled";
+		};
+
+		rproc0: rtss@0 {
+			compatible = "artinchip,aic-rproc";
+			status = "disabled";
+		};
+
+		i2s0: i2s@18600000 {
+			#sound-dai-cells = <0>;
+			compatible = "artinchip,aic-i2s-v1.0";
+			reg = <0x0 0x18600000 0x0 0x400>;
+			interrupts-extended = <&plic0 112 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cmu CLK_I2S0>;
+			resets = <&rst RESET_I2S0>;
+			dmas = <&dma0 DMA_I2S0>, <&dma0 DMA_I2S0>;
+			dma-names = "rx", "tx";
+			status = "disabled";
+		};
+
+		i2s1: i2s@18601000 {
+			#sound-dai-cells = <0>;
+			compatible = "artinchip,aic-i2s-v1.0";
+			reg = <0x0 0x18601000 0x0 0x400>;
+			interrupts-extended = <&plic0 113 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cmu CLK_I2S1>;
+			resets = <&rst RESET_I2S1>;
+			dmas = <&dma0 DMA_I2S1>, <&dma0 DMA_I2S1>;
+			dma-names = "rx", "tx";
+			status = "disabled";
+		};
+
+		i2s2: i2s@18602000 {
+			#sound-dai-cells = <0>;
+			compatible = "artinchip,aic-i2s-v1.0";
+			reg = <0x0 0x18602000 0x0 0x400>;
+			interrupts-extended = <&plic0 114 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cmu CLK_I2S2>;
+			resets = <&rst RESET_I2S2>;
+			dmas = <&dma0 DMA_I2S2>, <&dma0 DMA_I2S2>;
+			dma-names = "rx", "tx";
+			status = "disabled";
+		};
+
+		sai0: sai0@18608000 {
+			#sound-dai-cells = <0>;
+			compatible = "artinchip,aic-sai-v1.0";
+			reg = <0x0 0x18608000 0x0 0x400>;
+			interrupts-extended = <&plic0 115 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cmu CLK_SAI>;
+			resets = <&rst RESET_SAI>;
+			dmas = <&dma0 DMA_SAI0>, <&dma0 DMA_SAI0>;
+			dma-names = "rx", "tx";
+			status = "disabled";
+		};
+
+		sai1: sai1@18608004 {
+			#sound-dai-cells = <0>;
+			compatible = "artinchip,aic-sai-v1.0";
+			reg = <0x0 0x18608000 0x0 0x400>;
+			interrupts-extended = <&plic0 115 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cmu CLK_SAI>;
+			resets = <&rst RESET_SAI>;
+			dmas = <&dma0 DMA_SAI1>, <&dma0 DMA_SAI1>;
+			dma-names = "rx", "tx";
+			status = "disabled";
+		};
+
+		sai2: sai2@18608008 {
+			#sound-dai-cells = <0>;
+			compatible = "artinchip,aic-sai-v1.0";
+			reg = <0x0 0x18608000 0x0 0x400>;
+			interrupts-extended = <&plic0 115 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cmu CLK_SAI>;
+			resets = <&rst RESET_SAI>;
+			dmas = <&dma0 DMA_SAI2>, <&dma0 DMA_SAI2>;
+			dma-names = "rx", "tx";
+			status = "disabled";
+		};
+
+		sai3: sai3@1860800c {
+			#sound-dai-cells = <0>;
+			compatible = "artinchip,aic-sai-v1.0";
+			reg = <0x0 0x18608000 0x0 0x400>;
+			interrupts-extended = <&plic0 115 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cmu CLK_SAI>;
+			resets = <&rst RESET_SAI>;
+			dmas = <&dma0 DMA_SAI3>, <&dma0 DMA_SAI3>;
+			dma-names = "rx", "tx";
+			status = "disabled";
+		};
+
+		codec: codec@18610000 {
+			#sound-dai-cells = <0>;
+			compatible = "artinchip,aic-codec-v1.0";
+			reg = <0x0 0x18610000 0x0 0x400>;
+			interrupts-extended = <&plic0 116 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cmu CLK_AUDIO>;
+			resets = <&rst RESET_AUDIO>;
+			dmas = <&dma0 DMA_CODEC>, <&dma0 DMA_CODEC>;
+			dma-names = "rx", "tx";
+			status = "disabled";
+		};
+
+		codec-analog {
+			#sound-dai-cells = <0>;
+			compatible = "artinchip,codec-analog";
+			dmas = <&dma0 DMA_AMIC>, <&dma0 DMA_AMIC>;
+			dma-names = "rx", "tx";
+		};
+
+		pinctrl: pinctrl@10700000 {
+			compatible = "artinchip,aic-pinctrl-v2.1";
+			reg = <0x0  0x10700000 0x0  0x4000>;
+			clocks = <&cmu CLK_GPIO>;
+			resets = <&rst RESET_GPIO>;
+		};
+
+		rt_pinctrl: pinctrl@01700000 {
+			compatible = "artinchip,aic-pinctrl-v2.1,rt";
+			reg = <0x0  0x01700000 0x0  0x4000>;
+			clocks = <&cmu CLK_R_GPIO>;
+			resets = <&rst RESET_R_GPIO>;
+		};
+
+		uart0: serial@18710000 {
+			compatible = "artinchip,aic-uart-v1.4";
+			reg = <0x0 0x18710000 0x0 0x400>;
+			interrupts-extended = <&plic0 120 IRQ_TYPE_LEVEL_HIGH>;
+			reg-shift = <2>;
+			reg-io-width = <4>;
+			clocks = <&cmu CLK_UART0>;
+			clock-frequency = <60000000>;
+			resets = <&rst RESET_UART0>;
+			dmas = <&dma0 DMA_UART0>, <&dma0 DMA_UART0>;
+			dma-names = "rx", "tx";
+			status = "disabled";
+		};
+
+		uart1: serial@18711000 {
+			compatible = "artinchip,aic-uart-v1.4";
+			reg = <0x0 0x18711000 0x0 0x400>;
+			interrupts-extended = <&plic0 121 IRQ_TYPE_LEVEL_HIGH>;
+			reg-shift = <2>;
+			reg-io-width = <4>;
+			clocks = <&cmu CLK_UART1>;
+			clock-frequency = <60000000>;
+			resets = <&rst RESET_UART1>;
+			dmas = <&dma0 DMA_UART1>, <&dma0 DMA_UART1>;
+			dma-names = "rx", "tx";
+			status = "disabled";
+		};
+
+		uart2: serial@18712000 {
+			compatible = "artinchip,aic-uart-v1.4";
+			reg = <0x0 0x18712000 0x0 0x400>;
+			interrupts-extended = <&plic0 122 IRQ_TYPE_LEVEL_HIGH>;
+			reg-shift = <2>;
+			reg-io-width = <4>;
+			clocks = <&cmu CLK_UART2>;
+			clock-frequency = <60000000>;
+			resets = <&rst RESET_UART2>;
+			dmas = <&dma0 DMA_UART2>, <&dma0 DMA_UART2>;
+			dma-names = "rx", "tx";
+			status = "disabled";
+		};
+
+		uart3: serial@18713000 {
+			compatible = "artinchip,aic-uart-v1.4";
+			reg = <0x0 0x18713000 0x0 0x400>;
+			interrupts-extended = <&plic0 123 IRQ_TYPE_LEVEL_HIGH>;
+			reg-shift = <2>;
+			reg-io-width = <4>;
+			clocks = <&cmu CLK_UART3>;
+			clock-frequency = <60000000>;
+			resets = <&rst RESET_UART3>;
+			dmas = <&dma0 DMA_UART3>, <&dma0 DMA_UART3>;
+			dma-names = "rx", "tx";
+			status = "disabled";
+		};
+
+		uart4: serial@18714000 {
+			compatible = "artinchip,aic-uart-v1.4";
+			reg = <0x0 0x18714000 0x0 0x400>;
+			interrupts-extended = <&plic0 124 IRQ_TYPE_LEVEL_HIGH>;
+			reg-shift = <2>;
+			reg-io-width = <4>;
+			clocks = <&cmu CLK_UART4>;
+			clock-frequency = <60000000>;
+			resets = <&rst RESET_UART4>;
+			dmas = <&dma0 DMA_UART4>, <&dma0 DMA_UART4>;
+			dma-names = "rx", "tx";
+			status = "disabled";
+		};
+
+		uart5: serial@18715000 {
+			compatible = "artinchip,aic-uart-v1.4";
+			reg = <0x0 0x18715000 0x0 0x400>;
+			interrupts-extended = <&plic0 125 IRQ_TYPE_LEVEL_HIGH>;
+			reg-shift = <2>;
+			reg-io-width = <4>;
+			clocks = <&cmu CLK_UART5>;
+			clock-frequency = <60000000>;
+			resets = <&rst RESET_UART5>;
+			dmas = <&dma0 DMA_UART5>, <&dma0 DMA_UART5>;
+			dma-names = "rx", "tx";
+			status = "disabled";
+		};
+
+		uart6: serial@18716000 {
+			compatible = "artinchip,aic-uart-v1.4";
+			reg = <0x0 0x18716000 0x0 0x400>;
+			interrupts-extended = <&plic0 126 IRQ_TYPE_LEVEL_HIGH>;
+			reg-shift = <2>;
+			reg-io-width = <4>;
+			clocks = <&cmu CLK_UART6>;
+			clock-frequency = <60000000>;
+			resets = <&rst RESET_UART6>;
+			dmas = <&dma0 DMA_UART6>, <&dma0 DMA_UART6>;
+			dma-names = "rx", "tx";
+			status = "disabled";
+		};
+
+		uart7: serial@18717000 {
+			compatible = "artinchip,aic-uart-v1.4";
+			reg = <0x0 0x18717000 0x0 0x400>;
+			interrupts-extended = <&plic0 127 IRQ_TYPE_LEVEL_HIGH>;
+			reg-shift = <2>;
+			reg-io-width = <4>;
+			clocks = <&cmu CLK_UART7>;
+			clock-frequency = <60000000>;
+			resets = <&rst RESET_UART7>;
+			dmas = <&dma0 DMA_UART7>, <&dma0 DMA_UART7>;
+			dma-names = "rx", "tx";
+			status = "disabled";
+		};
+
+		r_dma: dma-controller@01000000 {
+			compatible = "artinchip,aic-dma-v2.0";
+			reg = <0x0 0x01000000 0x0 0x10000>;
+			interrupts-extended = <&plic0 16 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cmu CLK_R_DMA>;
+			resets = <&rst RESET_R_DMA>;
+			aic,dma_bus_width = <8>;
+			aic,dma_chan_num = <4>;
+			#dma-cells = <1>;
+			status = "okay";
+		};
+
+		r_uart0: serial@08710000 {
+			compatible = "artinchip,aic-uart-v1.4";
+			reg = <0x0 0x08710000 0x0 0x400>;
+			interrupts-extended = <&plic0 22 IRQ_TYPE_LEVEL_HIGH>;
+			reg-shift = <2>;
+			reg-io-width = <4>;
+			clocks = <&cmu CLK_R_UART0>;
+			clock-frequency = <60000000>;
+			resets = <&rst RESET_R_UART0>;
+			dmas = <&dma0 DMA_R_UART0>, <&dma0 DMA_R_UART0>;
+			dma-names = "rx", "tx";
+			status = "disabled";
+		};
+
+		r_uart1: serial@08711000 {
+			compatible = "artinchip,aic-uart-v1.4";
+			reg = <0x0 0x08711000 0x0 0x400>;
+			interrupts-extended = <&plic0 23 IRQ_TYPE_LEVEL_HIGH>;
+			reg-shift = <2>;
+			reg-io-width = <4>;
+			clocks = <&cmu CLK_R_UART1>;
+			clock-frequency = <60000000>;
+			resets = <&rst RESET_R_UART1>;
+			dmas = <&dma0 DMA_R_UART1>, <&dma0 DMA_R_UART1>;
+			dma-names = "rx", "tx";
+			status = "disabled";
+		};
+
+		sid: sid@19010000 {
+			compatible = "artinchip,aic-sid-v2.1";
+			reg = <0x0 0x19010000 0x0 0x100>;
+			clocks = <&cmu CLK_SID>;
+			aic,timing = <0x02020100 0x01204833 0x000C2248 0x20010040 0x32181803 0x00003312>;
+			aic,syscfg_ldo25 = <0x18000020 0x10>;
+			#address-cells = <1>;
+			#size-cells = <1>;
+			status = "okay";
+
+			wafer_id: wafer@0x14 {
+				reg = <0x14 0x4>;
+				bits = <20 5>;
+			};
+			cp_ver: cp@1c {
+				reg = <0x1c 0x4>;
+				bits = <20 6>;
+			};
+			t0_low: t01@2c {
+				reg = <0x2c 0x2>;
+				bits = <0 12>;
+			};
+			t1_low: t11@2c {
+				reg = <0x2c 0x3>;
+				bits = <12 12>;
+			};
+			envtemp_low: envtemp1@26 {
+				reg = <0x24 0x3>;
+				bits = <16 4>;
+			};
+			t0_high: t02@20 {
+				reg = <0x20 0x2>;
+				bits = <0 12>;
+			};
+			t1_high: t12@20 {
+				reg = <0x20 0x3>;
+				bits = <12 12>;
+			};
+			envtemp_high: envtemp2@23 {
+				reg = <0x20 0x4>;
+				bits = <24 8>;
+			};
+		};
+
+		i2c0: i2c@19220000 {
+			compatible = "artinchip,aic-i2c-v2.0";
+			reg = <0x0 0x19220000 0x0 0x400>;
+			interrupts-extended = <&plic0 140 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cmu CLK_I2C0>;
+			resets = <&rst RESET_I2C0>;
+			i2c-sda-hold-time-ns = <700>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			dmas = <&dma0 DMA_I2C0>, <&dma0 DMA_I2C0>;
+			dma-names = "rx", "tx";
+			status = "disabled";
+		};
+
+		i2c1: i2c@19221000 {
+			compatible = "artinchip,aic-i2c-v2.0";
+			reg = <0x0 0x19221000 0x0 0x400>;
+			interrupts-extended = <&plic0 141 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cmu CLK_I2C1>;
+			resets = <&rst RESET_I2C1>;
+			i2c-sda-hold-time-ns = <700>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			dmas = <&dma0 DMA_I2C1>, <&dma0 DMA_I2C1>;
+			dma-names = "rx", "tx";
+			status = "disabled";
+		};
+
+		i2c2: i2c@19222000 {
+			compatible = "artinchip,aic-i2c-v2.0";
+			reg = <0x0 0x19222000 0x0 0x400>;
+			interrupts-extended = <&plic0 142 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cmu CLK_I2C2>;
+			resets = <&rst RESET_I2C2>;
+			i2c-sda-hold-time-ns = <700>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			dmas = <&dma0 DMA_I2C2>, <&dma0 DMA_I2C2>;
+			dma-names = "rx", "tx";
+			status = "disabled";
+		};
+
+		i2c3: i2c@19223000 {
+			compatible = "artinchip,aic-i2c-v2.0";
+			reg = <0x0 0x19223000 0x0 0x400>;
+			interrupts-extended = <&plic0 143 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cmu CLK_I2C3>;
+			resets = <&rst RESET_I2C3>;
+			i2c-sda-hold-time-ns = <700>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			dmas = <&dma0 DMA_I2C3>, <&dma0 DMA_I2C3>;
+			dma-names = "rx", "tx";
+			status = "disabled";
+		};
+
+		r_i2c0: i2c@08720000 {
+			compatible = "artinchip,aic-i2c-v2.0";
+			reg = <0x0 0x08720000 0x0 0x400>;
+			interrupts-extended = <&plic0 24 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cmu CLK_R_I2C0>;
+			resets = <&rst RESET_R_I2C0>;
+			i2c-sda-hold-time-ns = <700>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			dmas = <&r_dma DMA_R_I2C0>, <&r_dma DMA_R_I2C0>;
+			dma-names = "rx", "tx";
+			status = "disabled";
+		};
+
+		r_i2c1: i2c@08721000 {
+			compatible = "artinchip,aic-i2c-v2.0";
+			reg = <0x0 0x08721000 0x0 0x400>;
+			interrupts-extended = <&plic0 25 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cmu CLK_R_I2C1>;
+			resets = <&rst RESET_R_I2C1>;
+			i2c-sda-hold-time-ns = <700>;
+			#address-cells = <1>;
+			#size-cells = <0>;
+			dmas = <&r_dma DMA_R_I2C1>, <&r_dma DMA_R_I2C1>;
+			dma-names = "rx", "tx";
+			status = "disabled";
+		};
+
+		r_mcan0: mcan@012C0000 {
+			compatible = "artinchip,aic-mcan-v3.3.1";
+
+			reg-names = "m_can", "message_ram";
+			reg = <0x0 0x012C0000 0x0 0x1000>,
+					<0x0 0x012C8000 0x0 0x2000>;
+			clock-names = "cclk";
+			clocks = <&cmu CLK_R_MCAN0>;
+			interrupt-names = "int0", "int1", "wakeup";
+			interrupts-extended = <&plic0 36 IRQ_TYPE_LEVEL_HIGH>,
+							<&plic0 37 IRQ_TYPE_LEVEL_HIGH>,
+							<&plic0 38 IRQ_TYPE_LEVEL_HIGH>;
+
+			dma-names = "tx", "rx0", "rx1", "txe";
+			dmas = <&dma0 11>, <&dma0 12>,
+					<&dma0 13>, <&dma0 14>;
+
+			bosch,mram-cfg = <0x0 32 32 24 0 0 24 24>;
+			resets = <&rst RESET_R_MCAN0>;
+
+			status = "disabled";
+		};
+
+		r_mcan1: mcan@012C1000 {
+			compatible = "artinchip,aic-mcan-v3.3.1";
+
+			reg-names = "m_can", "message_ram";
+			reg = <0x0 0x012C1000 0x0 0x1000>,
+					<0x0 0x012C8000 0x0 0x2000>;
+			clock-names = "cclk";
+			clocks = <&cmu CLK_R_MCAN1>;
+			interrupt-names = "int0", "int1", "wakeup";
+			interrupts-extended = <&plic0 39 IRQ_TYPE_LEVEL_HIGH>,
+							<&plic0 40 IRQ_TYPE_LEVEL_HIGH>,
+							<&plic0 41 IRQ_TYPE_LEVEL_HIGH>;
+
+			dma-names = "tx", "rx0", "rx1", "txe";
+			dmas = <&dma0 16>, <&dma0 17>,
+					<&dma0 18>, <&dma0 19>;
+
+			bosch,mram-cfg = <0x1000 32 32 24 0 0 24 24>;
+			resets = <&rst RESET_R_MCAN1>;
+			status = "disabled";
+		};
+
+		c_mcan0: mcan@102C0000 {
+			compatible = "artinchip,aic-mcan-v3.3.1";
+
+			reg-names = "m_can", "message_ram";
+			reg = <0x0 0x102C0000 0x0 0x1000>,
+					<0x0 0x102C8000 0x0 0x2000>;
+			clock-names = "cclk";
+			clocks = <&cmu CLK_MCAN0>;
+			interrupt-names = "int0", "int1", "wakeup";
+			interrupts-extended = <&plic0 42 IRQ_TYPE_LEVEL_HIGH>,
+							<&plic0 43 IRQ_TYPE_LEVEL_HIGH>,
+							<&plic0 44 IRQ_TYPE_LEVEL_HIGH>;
+
+			dma-names = "tx", "rx0", "rx1", "txe";
+			dmas = <&dma0 24>, <&dma0 25>,
+					<&dma0 26>, <&dma0 27>;
+
+			bosch,mram-cfg = <0x0 32 32 24 0 0 24 24>;
+			resets = <&rst RESET_MCAN0>;
+			status = "disabled";
+		};
+
+		c_mcan1: mcan@102C1000 {
+			compatible = "artinchip,aic-mcan-v3.3.1";
+
+			reg-names = "m_can", "message_ram";
+			reg = <0x0 0x102C1000 0x0 0x1000>,
+					<0x0 0x102C8000 0x0 0x2000>;
+			clock-names = "cclk";
+			clocks = <&cmu CLK_MCAN1>;
+			interrupt-names = "int0", "int1", "wakeup";
+			interrupts-extended = <&plic0 45 IRQ_TYPE_LEVEL_HIGH>,
+							<&plic0 46 IRQ_TYPE_LEVEL_HIGH>,
+							<&plic0 47 IRQ_TYPE_LEVEL_HIGH>;
+
+			dma-names = "tx", "rx0", "rx1", "txe";
+			dmas = <&dma0 29>, <&dma0 30>,
+					<&dma0 31>, <&dma0 32>;
+
+			bosch,mram-cfg = <0x1000 32 32 24 0 0 24 24>;
+			resets = <&rst RESET_MCAN1>;
+			status = "disabled";
+		};
+
+		gpt0: gpt@11300000 {
+			compatible = "artinchip,aic-gpt";
+			reg = <0x0 0x11300000 0x0 0x100>;
+			interrupts-extended = <&plic0 56 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cmu CLK_GPT0>;
+			clock-names = "gpt";
+			resets = <&rst RESET_GPT0>;
+			status = "okay";
+		};
+
+		/* Channel 1: free-running counter used as clocksource */
+		gpt1: gpt@11300100 {
+			compatible = "artinchip,aic-gpt";
+			reg = <0x0 0x11300100 0x0 0x100>;
+			clocks = <&cmu CLK_GPT1>;
+			clock-names = "gpt";
+			resets = <&rst RESET_GPT1>;
+			status = "okay";
+		};
+
+		epwm: epwm@11200000 {
+			compatible = "artinchip,aic-pwmcs-epwm-v1.0";
+			reg = <0x0 0x11200000 0x0 0xC00>, <0 0x1120F000 0x0 0x1000>;
+			interrupts-extended = <&plic0 51 IRQ_TYPE_LEVEL_HIGH>;
+			#pwm-cells = <3>;
+			clocks = <&cmu CLK_PWMCS>;
+			clock-names = "pwmcs";
+			resets = <&rst RESET_PWMCS>;
+			clock-rate = <200000000>;
+			status = "disabled";
+		};
+
+		cap: cap@11201000 {
+			compatible = "artinchip,aic-pwmcs-cap-v1.0";
+			reg = <0x0 0x11201000 0x0 0x600>, <0 0x1120F000 0x0 0x1000>;
+			interrupts-extended = <&plic0 52 IRQ_TYPE_LEVEL_HIGH>;
+			#pwm-cells = <3>;
+			clocks = <&cmu CLK_PWMCS>;
+			clock-names = "pwmcs";
+			resets = <&rst RESET_PWMCS>;
+			clock-rate = <200000000>;
+			status = "disabled";
+		};
+
+		xpwm0: xpwm@11240000 {
+			compatible = "artinchip,aic-xpwm-v1.0";
+			reg = <0x0 0x11240000 0x0 0x100>;
+			interrupts-extended = <&plic0 144 IRQ_TYPE_LEVEL_HIGH>;
+			#pwm-cells = <3>;
+			clocks = <&cmu CLK_XPWM0>;
+			clock-names = "xpwm";
+			resets = <&rst RESET_XPWM0>;
+			clock-rate = <200000000>;
+			status = "disabled";
+		};
+
+		xpwm1: xpwm@11240100 {
+			compatible = "artinchip,aic-xpwm-v1.0";
+			reg = <0x0 0x11240100 0x0 0x100>;
+			interrupts-extended = <&plic0 145 IRQ_TYPE_LEVEL_HIGH>;
+			#pwm-cells = <3>;
+			clocks = <&cmu CLK_XPWM1>;
+			clock-names = "xpwm";
+			resets = <&rst RESET_XPWM1>;
+			clock-rate = <200000000>;
+			status = "disabled";
+		};
+
+		xpwm2: xpwm@11240200 {
+			compatible = "artinchip,aic-xpwm-v1.0";
+			reg = <0x0 0x11240200 0x0 0x100>;
+			interrupts-extended = <&plic0 146 IRQ_TYPE_LEVEL_HIGH>;
+			#pwm-cells = <3>;
+			clocks = <&cmu CLK_XPWM2>;
+			clock-names = "xpwm";
+			resets = <&rst RESET_XPWM2>;
+			clock-rate = <200000000>;
+			status = "disabled";
+		};
+
+		xpwm3: xpwm@11240300 {
+			compatible = "artinchip,aic-xpwm-v1.0";
+			reg = <0x0 0x11240300 0x0 0x100>;
+			interrupts-extended = <&plic0 147 IRQ_TYPE_LEVEL_HIGH>;
+			#pwm-cells = <3>;
+			clocks = <&cmu CLK_XPWM3>;
+			clock-names = "xpwm";
+			resets = <&rst RESET_XPWM3>;
+			clock-rate = <200000000>;
+			status = "disabled";
+		};
+
+		r_pwm0: rpwm@1240000 {
+			compatible = "artinchip,aic-rpwm-v1.0";
+			reg = <0x0 0x01240000 0x0 0x100>;
+			#pwm-cells = <3>;
+			clocks = <&cmu CLK_R_XPWM0>;
+			clock-names = "pwm";
+			resets = <&rst RESET_R_XPWM0>;
+			clock-rate = <200000000>;
+			status = "disabled";
+		};
+
+		r_pwm2: rpwm@1240200 {
+			compatible = "artinchip,aic-rpwm-v1.0";
+			reg = <0x0 0x01240200 0x0 0x100>;
+			#pwm-cells = <3>;
+			clocks = <&cmu CLK_R_XPWM2>;
+			clock-names = "pwm";
+			resets = <&rst RESET_R_XPWM2>;
+			clock-rate = <200000000>;
+			status = "disabled";
+		};
+
+		rgb0: rgb0@18800000 {
+			#address-cells = <1>;
+			#size-cells = <0>;
+			compatible = "artinchip,aic-rgb-v1.2";
+			reg = <0x0 0x18800000 0x0 0x1000>;
+			interrupts-extended = <&plic0 128 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cmu CLK_LCD0>, <&cmu CLK_SCLK0>, <&cmu CLK_PIX0>;
+			clock-names = "rgb", "sclk", "pix";
+			assigned-clocks = <&cmu CLK_SCLK0>;
+			assigned-clock-parents = <&cmu CLK_PLL_FRA2>;
+			resets = <&rst RESET_LCD0>;
+			reset-names = "rgb";
+			status = "disabled";
+
+			ports {
+				#address-cells = <1>;
+				#size-cells = <0>;
+				port@0 {
+					reg = <0>;
+
+					rgb0_in_0: endpoint {
+						remote-endpoint = <&rgb0_in_0>;
+					};
+				};
+
+				port@1 {
+					reg = <1>;
+
+					rgb0_out_0: endpoint{
+					};
+				};
+			};
+		};
+
+		rgb1: rgb1@18801000 {
+			#address-cells = <1>;
+			#size-cells = <0>;
+			compatible = "artinchip,aic-rgb-v1.2";
+			reg = <0x0 0x18801000 0x0 0x1000>;
+			interrupts-extended = <&plic0 129 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cmu CLK_LCD1>, <&cmu CLK_SCLK1>, <&cmu CLK_PIX1>;
+			clock-names = "rgb", "sclk", "pix";
+			assigned-clocks = <&cmu CLK_SCLK1>;
+			assigned-clock-parents = <&cmu CLK_PLL_FRA2>;
+			resets = <&rst RESET_LCD1>;
+			reset-names = "rgb";
+			status = "disabled";
+
+			ports {
+				#address-cells = <1>;
+				#size-cells = <0>;
+				port@0 {
+					reg = <0>;
+
+					rgb1_in_0: endpoint {
+						remote-endpoint = <&rgb1_in_0>;
+					};
+				};
+
+				port@1 {
+					reg = <1>;
+
+					rgb1_out_0: endpoint{
+					};
+				};
+			};
+		};
+
+		dbi0: dbi0@18800004 {
+			#address-cells = <1>;
+			#size-cells = <0>;
+			compatible = "artinchip,aic-dbi-v1.2";
+			reg = <0x0 0x18800000 0x0 0x1000>;
+			interrupts-extended = <&plic0 128 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cmu CLK_LCD0>, <&cmu CLK_SCLK0>, <&cmu CLK_PIX0>;
+			clock-names = "dbi", "sclk", "pix";
+			assigned-clocks = <&cmu CLK_SCLK0>;
+			assigned-clock-parents = <&cmu CLK_PLL_FRA2>;
+			resets = <&rst RESET_LCD0>;
+			reset-names = "dbi";
+			status = "disabled";
+
+			ports {
+				#address-cells = <1>;
+				#size-cells = <0>;
+				port@0 {
+					reg = <0>;
+
+					dbi0_in_0: endpoint {
+						remote-endpoint = <&dbi0_in_0>;
+					};
+				};
+
+				port@1 {
+					reg = <1>;
+
+					dbi0_out_0: endpoint{
+					};
+				};
+			};
+		};
+
+		dbi1: dbi1@18801004 {
+			#address-cells = <1>;
+			#size-cells = <0>;
+			compatible = "artinchip,aic-dbi-v1.2";
+			reg = <0x0 0x18801000 0x0 0x1000>;
+			interrupts-extended = <&plic0 129 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cmu CLK_LCD1>, <&cmu CLK_SCLK1>, <&cmu CLK_PIX1>;
+			clock-names = "dbi", "sclk", "pix";
+			assigned-clocks = <&cmu CLK_SCLK1>;
+			assigned-clock-parents = <&cmu CLK_PLL_FRA2>;
+			resets = <&rst RESET_LCD1>;
+			reset-names = "dbi";
+			status = "disabled";
+
+			ports {
+				#address-cells = <1>;
+				#size-cells = <0>;
+				port@0 {
+					reg = <0>;
+
+					dbi1_in_0: endpoint {
+						remote-endpoint = <&dbi1_in_0>;
+					};
+				};
+
+				port@1 {
+					reg = <1>;
+
+					dbi1_out_0: endpoint{
+					};
+				};
+			};
+		};
+
+		lvds_phy0: lvds-phy0@18818000 {
+			compatible = "artinchip,aic-lvds-phy-v1.0";
+			reg = <0x0 0x18818000 0x0 0x1000>;
+			clocks = <&cmu CLK_LVDS_PHY0>;
+			resets = <&rst RESET_LVDS_PHY0>;
+			#phy-cells = <0>;
+			artinchip,direction = "tx";
+			artinchip,clk-dly-tune =
+				< 560000000 0x16>,	/* <=560M line clk: dly 22 */
+				< 840000000 0x10>,	/* <=840M line clk: dly 16 */
+				<1260000000 0x0e>,	/* <=1260M line clk: dly 14 */
+				<0xffffffff 0x0d>;	/* >1260M line clk: dly 13 */
+			status = "disabled";
+		};
+
+		lvds_phy1: lvds-phy1@18819000 {
+			compatible = "artinchip,aic-lvds-phy-v1.0";
+			reg = <0x0 0x18819000 0x0 0x1000>;
+			clocks = <&cmu CLK_LVDS_PHY1>;
+			resets = <&rst RESET_LVDS_PHY1>;
+			#phy-cells = <0>;
+			artinchip,direction = "tx";
+			artinchip,clk-dly-tune =
+				< 560000000 0x16>,	/* <=560M line clk: dly 22 */
+				< 840000000 0x10>,	/* <=840M line clk: dly 16 */
+				<1260000000 0x0e>,	/* <=1260M line clk: dly 14 */
+				<0xffffffff 0x0d>;	/* >1260M line clk: dly 13 */
+			status = "disabled";
+		};
+
+		lvds0: lvds0@18810000 {
+			#address-cells = <1>;
+			#size-cells = <0>;
+			compatible = "artinchip,aic-lvds-v2.0";
+			reg = <0x0 0x18810000 0x0 0x1000>;
+			clocks = <&cmu CLK_LVDS_TX0>, <&cmu CLK_SCLK0>, <&cmu CLK_PIX0>;
+			clock-names = "lvds", "sclk", "pix";
+			assigned-clocks = <&cmu CLK_SCLK0>;
+			assigned-clock-parents = <&cmu CLK_PLL_FRA2>;
+			resets = <&rst RESET_LVDS_TX0>;
+			reset-names = "lvds";
+			pinctrl-names = "default";
+			pinctrl-0 = <&lvds0_pins_a>;
+			phys = <&lvds_phy0>, <&lvds_phy1>;
+			pols = <0x0>, <0x0>;
+			lanes = <0x43210>, <0x43210>;
+			pctrl = <0xFA>, <0xFA>;
+			aic,syscfg = <&syscfg>;
+			status = "disabled";
+
+			ports {
+				#address-cells = <1>;
+				#size-cells = <0>;
+
+				port@0 {
+					reg = <0>;
+
+					lvds0_in_0: endpoint {
+						remote-endpoint = <&lvds0_in_0>;
+					};
+				};
+
+				port@1 {
+					reg = <1>;
+
+					lvds0_out_0: endpoint {
+					};
+				};
+
+			};
+		};
+
+		lvds1: lvds1@18811000 {
+			#address-cells = <1>;
+			#size-cells = <0>;
+			compatible = "artinchip,aic-lvds-v2.0";
+			reg = <0x0 0x18811000 0x0 0x1000>;
+			clocks = <&cmu CLK_LVDS_TX1>, <&cmu CLK_SCLK1>, <&cmu CLK_PIX1>;
+			clock-names = "lvds", "sclk", "pix";
+			assigned-clocks = <&cmu CLK_SCLK1>;
+			assigned-clock-parents = <&cmu CLK_PLL_FRA2>;
+			resets = <&rst RESET_LVDS_TX1>;
+			reset-names = "lvds";
+			pinctrl-names = "default";
+			pinctrl-0 = <&lvds1_pins_a>;
+			phys = <&lvds_phy0>, <&lvds_phy1>;
+			pols = <0x0>, <0x0>;
+			lanes = <0x43210>, <0x43210>;
+			pctrl = <0xFA>, <0xFA>;
+			aic,syscfg = <&syscfg>;
+			status = "disabled";
+
+			ports {
+				#address-cells = <1>;
+				#size-cells = <0>;
+
+				port@0 {
+					reg = <0>;
+
+					lvds1_in_0: endpoint {
+						remote-endpoint = <&lvds1_in_0>;
+					};
+				};
+
+				port@1 {
+					reg = <1>;
+
+					lvds1_out_0: endpoint {
+					};
+				};
+			};
+		};
+
+		lvds_rx0: lvds-rx@18812000 {
+			#address-cells = <1>;
+			#size-cells = <0>;
+			compatible = "artinchip,aic-lvds-rx-v1.0";
+			reg = <0x0 0x18812000 0x0 0x1000>;
+			interrupts-extended = <&plic0 118 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cmu CLK_LVDS_RX>;
+			clock-rate = <200000000>;
+			resets = <&rst RESET_LVDS_RX>;
+			status = "disabled";
+		};
+
+		dphy0: mipi-dphy0@18828000 {
+			#address-cells = <1>;
+			#size-cells = <0>;
+			compatible = "artinchip,aic-mipi-dphy-v1.0";
+			reg = <0x0 0x18828000 0x0 0x1000>;
+			clocks = <&cmu CLK_MIPI_DPHY0>;
+			resets = <&rst RESET_MIPI_DPHY0>;
+			#phy-cells = <0>;
+			artinchip,direction = "tx";
+			status = "disabled";
+		};
+
+		dphy1: mipi-dphy1@18829000 {
+			#address-cells = <1>;
+			#size-cells = <0>;
+			compatible = "artinchip,aic-mipi-dphy-v1.0";
+			reg = <0x0 0x18829000 0x0 0x1000>;
+			clocks = <&cmu CLK_MIPI_DPHY1>;
+			resets = <&rst RESET_MIPI_DPHY1>;
+			#phy-cells = <0>;
+			artinchip,direction = "rx";
+			status = "disabled";
+		};
+
+		dsi0: dsi@18820000 {
+			#address-cells = <1>;
+			#size-cells = <0>;
+			compatible = "artinchip,aic-mipi-dsi-v1.2";
+			reg = <0x0 0x18820000 0x0 0x1000>;
+			clocks = <&cmu CLK_MIPIDSI_TX0>, <&cmu CLK_SCLK0>, <&cmu CLK_PIX0>;
+			clock-names = "dsi", "sclk", "pix";
+			assigned-clocks = <&cmu CLK_SCLK0>;
+			assigned-clock-parents = <&cmu CLK_PLL_FRA2>;
+			resets = <&rst RESET_MIPIDSI_TX0>;
+			reset-names = "dsi";
+			interrupts-extended = <&plic0 130 IRQ_TYPE_LEVEL_HIGH>;
+			data-lanes = <0 1 2 3>;
+			lane-polarities = <0 0 0 0>;
+			phys = <&dphy0>;
+			phy-names = "dphy";
+			status = "disabled";
+
+			ports {
+				#address-cells = <1>;
+				#size-cells = <0>;
+
+				port@0 {
+					reg = <0>;
+
+					dsi0_in_0: endpoint {
+						remote-endpoint = <&dsi0_in_0>;
+					};
+				};
+
+				port@1 {
+					reg = <1>;
+
+					dsi0_out_0: endpoint {
+					};
+				};
+			};
+		};
+
+		dsi1: dsi@18821000 {
+			#address-cells = <1>;
+			#size-cells = <0>;
+			compatible = "artinchip,aic-mipi-dsi-v1.2";
+			reg = <0x0 0x18821000 0x0 0x1000>;
+			clocks = <&cmu CLK_MIPIDSI_TX1>, <&cmu CLK_SCLK1>, <&cmu CLK_PIX1>;
+			clock-names = "dsi", "sclk", "pix";
+			resets = <&rst RESET_MIPIDSI_TX1>;
+			reset-names = "dsi";
+			interrupts-extended = <&plic0 78 IRQ_TYPE_LEVEL_HIGH>;
+			data-lanes = <0 1 2 3>;
+			lane-polarities = <0 0 0 0>;
+			phys = <&dphy1>;
+			phy-names = "dphy";
+			status = "disabled";
+
+			ports {
+				#address-cells = <1>;
+				#size-cells = <0>;
+
+				port@0 {
+					reg = <0>;
+
+					dsi1_in_0: endpoint {
+						remote-endpoint = <&dsi1_in_0>;
+					};
+				};
+
+				port@1 {
+					reg = <1>;
+
+					dsi1_out_0: endpoint {
+					};
+				};
+			};
+		};
+
+		tve: tve@188C0000 {
+			#address-cells = <1>;
+			#size-cells = <0>;
+			compatible = "artinchip,aic-tve-v1.0";
+			reg = <0x0 0x188C0000 0x0 0x1000>;
+			interrupts-extended = <&plic0 133 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cmu CLK_TVE>, <&cmu CLK_SCLK1>, <&cmu CLK_PIX1>, <&cmu CLK_TVE_HD>;
+			clock-names = "tve", "sclk1", "pix", "tve-hd";
+			assigned-clocks = <&cmu CLK_SCLK1>;
+			assigned-clock-parents = <&cmu CLK_PLL_FRA2>;
+			resets = <&rst RESET_TVE>;
+			reset-names = "tve";
+			csc-color-space = <DE_CSC_BT601_LIMIT>;
+			status = "disabled";
+
+			ports {
+				#address-cells = <1>;
+				#size-cells = <0>;
+				port@0 {
+					reg = <0>;
+
+					tve_in: endpoint {
+						remote-endpoint = <&tve_in>;
+					};
+				};
+			};
+		};
+
+		de0: de@18A00000 {
+			#address-cells = <1>;
+			#size-cells = <0>;
+			compatible = "artinchip,aic-de-v2.0";
+			reg = <0x0 0x18A00000 0x0 0x12000>;
+			interrupts-extended = <&plic0 134 IRQ_TYPE_LEVEL_HIGH>,
+					      <&plic0 135 IRQ_TYPE_LEVEL_HIGH>,
+					      <&plic0 136 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cmu CLK_DE>;
+			clock-names = "de0";
+			resets = <&rst RESET_DE>;
+			reset-names = "de0";
+			mclk = <400000000>;
+
+			ports {
+				#address-cells = <1>;
+				#size-cells = <0>;
+
+				dp0: port@0 {
+					reg = <0>;
+					#address-cells = <1>;
+					#size-cells = <0>;
+					status = "disabled";
+
+					dp0_out0: endpoint@0 {
+						reg = <0>;
+					};
+				};
+
+				dp1: port@1 {
+					reg = <1>;
+					#address-cells = <1>;
+					#size-cells = <0>;
+					status = "disabled";
+
+					dp1_out0: endpoint@0 {
+						reg = <0>;
+					};
+				};
+			};
+		};
+
+		dss: display-subsystem {
+			compatible = "artinchip,display-subsystem";
+			#address-cells = <1>;
+			#size-cells = <0>;
+			ports = <&dp0>, <&dp1>;
+		};
+
+		artvg: artvg@18B00000 {
+			#address-cells = <1>;
+			#size-cells = <0>;
+			compatible = "artinchip,aic-artvg-v1.0";
+			reg = <0x0 0x18b00000 0x0 0x100000>;
+			interrupts-extended = <&plic0 137 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cmu CLK_ARTVG>;
+			clock-names = "artvg";
+			resets = <&rst RESET_ARTVG>;
+			reset-names = "artvg";
+			mclk = <400000000>;
+			edge-buf-size = <65536>;
+			dither-mode = "prealloc";
+			filter-mode = "prealloc";
+		};
+
+		ve: ve@18C00000 {
+			#address-cells = <1>;
+			#size-cells = <0>;
+			compatible = "artinchip,aic-ve-v5.1";
+			reg = <0x0 0x18C00000 0x0 0x4000>;
+			interrupts-extended = <&plic0 138 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cmu CLK_VE>;
+			clock-names = "ve_clk";
+			resets = <&rst RESET_VE>;
+			reset-names = "ve_rst";
+			mclk = <600000000>;
+		};
+
+		dit: dit@18D00000 {
+			#address-cells = <1>;
+			#size-cells = <0>;
+			compatible = "artinchip,aic-dit-v1.1";
+			reg = <0x0 0x18D00000 0x0 0x100>;
+			interrupts-extended = <&plic0 117 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cmu CLK_DIT>;
+			resets = <&rst RESET_DIT>;
+			clock-rate = <300000000>;
+			status = "disabled";
+		};
+
+		dvp0: dvp@18830000 {
+			#address-cells = <1>;
+			#size-cells = <0>;
+			compatible = "artinchip,aic-dvp-v2.1";
+			reg = <0x0 0x18830000 0x0 0x1000>;
+			interrupts-extended = <&plic0 131 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cmu CLK_DVP>;
+			clock-rate = <400000000>;
+			resets = <&rst RESET_DVP>;
+			status = "disabled";
+		};
+
+		csi0: csi@18840000 {
+			#address-cells = <1>;
+			#size-cells = <0>;
+			compatible = "artinchip,aic-csi-v2.0";
+			reg = <0x0 0x18840000 0x0 0x1000>;
+			interrupts-extended = <&plic0 132 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cmu CLK_MIPI_CSI>;
+			resets = <&rst RESET_MIPI_CSI>;
+			phys = <&dphy0>;
+			aic,syscfg = <&syscfg>;
+			nvmem-cells = <&wafer_id>, <&cp_ver>;
+			nvmem-cell-names = "wafer_id", "cp_ver";
+			status = "disabled";
+		};
+
+		dsi_rx0: dsi_rx0@18822000 {
+			#address-cells = <1>;
+			#size-cells = <0>;
+			compatible = "artinchip,aic-mipi-dsi-rx-v1.0";
+			reg = <0x0 0x18822000 0x0 0x1000>;
+			interrupts-extended = <&plic0 77 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cmu CLK_MIPIDSI_RX>;
+			resets = <&rst RESET_MIPIDSI_RX>;
+			phys = <&dphy1>;
+			aic,syscfg = <&syscfg>;
+			nvmem-cells = <&wafer_id>, <&cp_ver>;
+			nvmem-cell-names = "wafer_id", "cp_ver";
+			status = "disabled";
+		};
+
+		wdt0: watchdog@19000000 {
+			compatible = "artinchip,aic-wdt-v1.0";
+			reg = <0x0 0x19000000 0x0 0x1000>;
+			interrupts-extended = <&plic0 139 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cmu CLK_WDOG>;
+			resets = <&rst RESET_WDOG>;
+			// aic,reset_cpu;
+			clr_thd = <3>;
+			status = "disabled";
+		};
+
+		adcim: adcim@19250000 {
+			compatible = "artinchip,aic-adcim-v1.3";
+			reg = <0x0 0x19250000 0x0 0x1000>;
+			clock-frequency = <48000000>;
+			clocks = <&cmu CLK_ADCIM>;
+			resets = <&rst RESET_ADCIM>;
+			aic,adcim-id = <0>;
+			num-channels = <32>;
+			status = "disabled";
+		};
+
+		gpai: gpai@19251000 {
+			compatible = "artinchip,aic-gpai-v2.2";
+			reg = <0x0 0x19251000 0x0 0x1000>;
+			interrupts-extended = <&plic0 148 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cmu CLK_GPAI>, <&cmu CLK_APB>;
+			clock-names = "gpai", "pclk";
+			resets = <&rst RESET_GPAI>;
+			num-channels = <16>;
+			dmas = <&dma0 DMA_GPAI0>, <&dma0 DMA_GPAI1>,
+			       <&dma0 DMA_GPAI2>, <&dma0 DMA_GPAI3>,
+			       <&dma0 DMA_GPAI4>, <&dma0 DMA_GPAI5>,
+			       <&dma0 DMA_GPAI6>, <&dma0 DMA_GPAI7>,
+			       <&dma0 DMA_GPAI8>, <&dma0 DMA_GPAI9>,
+			       <&dma0 DMA_GPAI10>, <&dma0 DMA_GPAI11>,
+			       <&dma0 DMA_GPAI12>, <&dma0 DMA_GPAI13>,
+			       <&dma0 DMA_GPAI14>, <&dma0 DMA_GPAI15>;
+			dma-names = "rx0", "rx1", "rx2", "rx3", "rx4", "rx5",
+						"rx6", "rx7", "rx8", "rx9", "rx10", "rx11",
+						"rx12", "rx13", "rx14", "rx15";
+			status = "disabled";
+		};
+
+		rtp: rtp@19252000 {
+			compatible = "artinchip,aic-rtp-v2.0";
+			reg = <0x0 0x19252000 0x0 0x1000>;
+			interrupts-extended = <&plic0 149 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cmu CLK_RTP>, <&cmu CLK_APB>;
+			clock-names = "rtp", "pclk";
+			resets = <&rst RESET_RTP>;
+			dmas = <&dma0 DMA_RTP>;
+			dma-names = "rx";
+			status = "disabled";
+		};
+
+		tsen: tsen@19253000 {
+			compatible = "artinchip,aic-tsen-v1.21";
+			reg = <0x0 0x19253000 0x0 0x1000>;
+			#thermal-sensor-cells = <1>;
+			interrupts-extended = <&plic0 150 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cmu CLK_THS>, <&cmu CLK_APB>;
+			clock-names = "tsen", "pclk";
+			resets = <&rst RESET_THS>;
+			//nvmem-cells = <&t0_low>, <&t1_low>, <&envtemp_low>, <&t0_high>, <&t1_high>, <&envtemp_high>;
+			//nvmem-cell-names = "t0_low", "t1_low", "envtemp_low", "t0_high", "t1_high", "envtemp_high";
+			status = "disabled";
+		};
+
+		bus_opp_table: bus_opp_table {
+			compatible = "operating-points-v2";
+
+			opp-24000000 {
+				opp-hz = /bits/ 64 <24000000>;
+				opp-suspend;
+			};
+			opp-150000000 {
+				opp-hz = /bits/ 64 <150000000>;
+			};
+			opp-200000000 {
+				opp-hz = /bits/ 64 <200000000>;
+			};
+		};
+
+		bus_ahb: bus_ahb {
+			compatible = "artinchip,bus";
+			#cooling-cells = <2>;
+			clocks = <&cmu CLK_AHB>;
+			clock-names = "bus";
+			operating-points-v2 = <&bus_opp_table>;
+			status = "disabled";
+		};
+
+		wri: wri@0900f000 {
+			compatible = "artinchip,aic-wri-v2.1";
+			reg = <0x0 0x0900f000 0x0 0x1000>;
+			status = "okay";
+		};
+	};
+};

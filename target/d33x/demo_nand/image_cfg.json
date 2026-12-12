@@ -1,0 +1,204 @@
+{
+	"spi-nand": {
+		// Device, The name should be the same with string in image:info:media:type
+		"size": "128m", // Size of SPI NAND
+		"partitions": {
+			"spl": { "size": "512k" },
+			"uboot": { "size": "1536k" },
+			"userid":   { "size": "256k" },
+			"bbt":      { "size": "256k" },
+			"env":      { "size": "256k" },
+			"env_r":    { "size": "256k" },
+			"falcon":   { "size": "256k" },
+			"logo": { "size": "768K" },
+			"kernel": { "size": "32m" },
+			"recovery": { "size": "16m" },
+			"ubiroot": {
+				"size": "64m",
+				"ubi": {
+					// Volume in UBI device
+					"rootfs": { "size": "-" }
+				}
+			},
+			"ubisystem": {
+				"size": "-",
+				"ubi": {
+					"ota":   { "size": "16m" },
+					"user": { "size": "-" }
+				}
+			}
+		}
+	},
+	"image": {
+		"info": { // Header information about image
+			"platform": "d33x",
+			"product": "demo_nand",
+			"version": "1.0.0",
+			"media": {
+				"type": "spi-nand",
+				"device_id": 0,
+				"array_organization": [
+					//{ "page": "4k", "block": "256k" },
+					{ "page": "2k", "block": "128k" }
+				]
+			}
+		},
+		"updater": { // Image writer which is downloaded to RAM by USB
+			"ddr": {
+				"file": "usbupg-ddr-init.aic",
+				"attr": ["required", "run"],
+				"ram": "0x30044000"
+			},
+			"env": {
+				"file": "env.bin",
+				"attr": ["required"],
+				"ram": "0x41000000",
+			},
+			"uboot": {
+				"file": "u-boot.itb",
+				"attr": ["required"],
+				"ram": "0x41800000"
+			},
+			"logo": {
+				"file": "logo.itb",
+				"attr": ["required"],
+				"ram": "0x42400000"
+			},
+			"spl": {
+				"file": "u-boot-spl-dtb.aic",
+				"attr": ["required", "run"],
+				"ram": "0x40060000"
+			},
+		},
+		"target": { // Image components which will be burn to device's partitions
+			"spl": {
+				"file": "u-boot-spl-dtb.aic",
+				"attr": ["mtd", "required"],
+				"part": ["spl"]
+			},
+			"uboot": {
+				"file": "u-boot.itb",
+				"attr": ["mtd", "required"],
+				"part": ["uboot"]
+			},
+			"env": {
+				"file": "env.bin",
+				"attr": ["mtd", "required"],
+				"part": ["env","env_r"]
+			},
+			"logo": {
+				"file": "logo.itb",
+				"attr": ["mtd", "required"],
+				"part": ["logo"]
+			},
+			"kernel": {
+				"file": "kernel.itb",
+				"attr": ["mtd", "required"],
+				"part": ["kernel"]
+			},
+			"recovery": {
+				"file": "recovery.itb",
+				"attr": ["mtd", "required"],
+				"part": ["recovery"]
+			},
+			"rootfs": {
+				"file": "rootfs*.ubifs",
+				"attr": ["ubi", "required"],
+				"part": ["ubiroot:rootfs"]
+			},
+			"ota": {
+				"file": "ota*.ubifs",
+				"attr": ["ubi", "optional"],
+				"part": ["ubisystem:ota"]
+			},
+			"app": {
+				"file": "user*.ubifs",
+				"attr": ["ubi", "optional"],
+				"part": ["ubisystem:user"]
+			},
+		},
+	},
+	"pre-process": {
+		"aicimage": {
+			"usbupg-ddr-init.aic": {
+				"head_ver": "0x00010001",
+				"resource": {
+					// "pubkey": "keys/rsa_public_key.der",
+					"pbp2": "d33x.pbp",
+					"private2": "ddr_init.bin",
+				},
+				// "signature": {
+				// 	"algo": "rsa,2048",
+				// 	"privkey": "keys/rsa_private_key.der",
+				// },
+				// "encryption": {
+				// 	"algo": "aes-128-cbc",
+				// 	"key": "keys/aes_ssk.key",
+				// 	"iv": "keys/aes_iv.key",
+				// },
+			},
+			"u-boot-spl-dtb.aic": {
+				"head_ver": "0x00010001",
+				"loader": {
+					"file": "u-boot-spl-dtb.bin",
+					"load address": "0x40060000",
+					"entry point": "0x40060100",
+				},
+				"resource": {
+					// "pubkey": "keys/rsa_public_key.der",
+					"pbp2": "d33x.pbp",
+					"private2": "ddr_init.bin",
+				},
+				// "signature": {
+				// 	"algo": "rsa,2048",
+				// 	"privkey": "keys/rsa_private_key.der",
+				// },
+				// "encryption": {
+				// 	"algo": "aes-128-cbc",
+				// 	"key": "keys/aes_ssk.key",
+				// 	"iv": "keys/aes_iv.key",
+				// },
+			},
+			"d33xrt.aic": {
+				"head_ver": "0x00010001",
+				"loader": {
+					"file": "d33xrt.bin",
+					"load address": "0x400FFF00",
+					"entry point": "0x40100000",
+				},
+			},
+			"d33xrt_pm.aic": {
+				"head_ver": "0x00010001",
+				"loader": {
+					"file": "d33xrt_pm.bin",
+					"load address": "0x30040000",
+					"entry point": "0x30040100",
+				},
+				"resource": {
+					"private2": "ddr_init.bin",
+				},
+			},
+		},
+		"uboot_env": {
+			"env.bin": {
+				"file": "env.txt",
+				"size": "0x4000",
+				"redundant": "enable",
+			},
+		},
+		"itb": {
+			"u-boot.itb": {
+				"its": "u-boot.its"
+			},
+			"logo.itb": {
+				"its": "logo.its"
+			},
+			"kernel.itb": {
+				"its": "kernel.its"
+			},
+			"recovery.itb": {
+				"its": "recovery.its"
+			},
+		},
+	},
+}

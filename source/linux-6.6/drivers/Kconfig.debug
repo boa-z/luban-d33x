@@ -1,0 +1,108 @@
+# SPDX-License-Identifier: GPL-2.0-only
+menu "ArtInChip Debug"
+
+config ARTINCHIP_ADCIM_DEBUG
+	bool "ADCIM driver debug"
+
+config ARTINCHIP_AUDIO_DEBUG
+	bool "Audio Codec driver debug"
+
+config ARTINCHIP_CE_DEBUG
+	bool "CE driver debug"
+
+config ARTINCHIP_ARTVG_DEBUG
+	bool "ARTVG driver debug"
+	help
+	  Enable debug messages for the ArtInChip ARTVG driver.
+	  This will produce verbose logging output useful for debugging
+	  driver initialization and command queue operations.
+
+config ARTINCHIP_SPIENC_DEBUG
+	bool "SPI ENC driver debug"
+
+config ARTINCHIP_CMU_DEBUG
+	bool "CMU driver debug"
+
+config ARTINCHIP_DE_DEBUG
+	bool "DE driver debug"
+
+config ARTINCHIP_DVP_DEBUG
+	bool "DVP driver debug"
+
+config ARTINCHIP_GPAI_DEBUG
+	select ARTINCHIP_ADCIM_DEBUG
+	bool "GPAI driver debug"
+
+config ARTINCHIP_RTP_DEBUG
+	select ARTINCHIP_ADCIM_DEBUG
+	bool "RTP driver debug"
+
+config ARTINCHIP_CANFD_DEBUG
+	bool "CANFD driver debug"
+
+config ARTINCHIP_GMAC_DEBUG
+	bool "GMAC driver debug"
+
+config ARTINCHIP_VE_DEBUG
+	bool "VE driver debug"
+
+config ARTINCHIP_MAILBOX_DEBUG
+	bool "Mailbox driver debug"
+
+config ARTINCHIP_PINCTRL_DEBUG
+	bool "Pinctrl driver debug"
+
+config ARTINCHIP_PWM_DEBUG
+	bool "PWM driver debug"
+
+config ARTINCHIP_RTC_DEBUG
+	bool "RTC driver debug"
+
+config ARTINCHIP_SDMC_DEBUG
+	bool "SD&MMC Host Controller driver debug"
+
+config ARTINCHIP_SPI_DEBUG
+	bool "SPI driver debug"
+
+config ARTINCHIP_TSEN_DEBUG
+	select ARTINCHIP_ADCIM_DEBUG
+	bool "Thermal Sensor driver debug"
+
+config ARTINCHIP_I2C_DEBUG
+	bool "I2C driver debug"
+
+config ARTINCHIP_UART_DEBUG
+	bool "UART driver debug"
+
+config ARTINCHIP_USB_DEBUG
+	bool "USB driver debug"
+
+config ARTINCHIP_WDT_DEBUG
+	bool "Watchdog driver debug"
+
+config ARTINCHIP_SID_DEBUG
+	bool "SID(eFuse) driver debug"
+
+config ARTINCHIP_BOOT_TIME_DEBUG
+	bool "Boot time debug"
+	depends on ARCH_ARTINCHIP
+	default y
+	help
+	  Print the boot timestamps recorded by SPL and OpenSBI in SRAM.
+	  The log shows the SPL stages, logo display, kernel decompression
+	  and the time spent in OpenSBI.  Requires the corresponding boot
+	  time recording to be enabled in SPL/U-Boot.
+
+config ARTINCHIP_BOOT_TIME_DEBUG_BASE
+	hex "SRAM address of the boot-time slot array"
+	depends on ARTINCHIP_BOOT_TIME_DEBUG
+	default 0x3004FF00
+	help
+	  Base address of the 0x48-byte slot array shared between SPL,
+	  OpenSBI and the kernel.  Must match the U-Boot default
+	  CONFIG_ARTINCHIP_DEBUG_SPL_BOOT_TIME.
+
+config ARTINCHIP_MCAN_DEBUG
+	bool "MCAN driver debug"
+
+endmenu

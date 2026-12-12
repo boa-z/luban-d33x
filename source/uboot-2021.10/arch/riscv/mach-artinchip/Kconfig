@@ -1,0 +1,35 @@
+if ARCH_ARTINCHIP
+
+config SYS_SOC
+	string "Set SoC"
+	default "d33x" if TARGET_D33X
+
+config SYS_VENDOR
+	string "Set Vendor"
+	default "artinchip"
+
+config SYS_CPU
+	string "Set CPU"
+	default "c907" if TARGET_D33X
+
+choice
+	prompt "ArtInChip SoC select"
+	depends on ARCH_ARTINCHIP
+
+config TARGET_D33X
+	bool "ArtInChip D33X SoC"
+	select ARCH_RV64I
+	help
+	  The ArtInChip D33X is a RISC-V based SoC with T-Head C907
+
+endchoice
+
+config FPGA_BOARD_ARTINCHIP
+	bool "ArtInChip FPGA board"
+	depends on ARCH_ARTINCHIP
+
+if TARGET_D33X
+source "board/artinchip/d33x/Kconfig"
+endif
+
+endif

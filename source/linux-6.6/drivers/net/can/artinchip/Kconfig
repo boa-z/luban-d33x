@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: GPL-2.0-only
+
+config ARTINCHIP_MCAN
+	tristate "Bosch M_CAN support in ArtInChip SoC"
+	default n
+	select CAN_RX_OFFLOAD
+	help
+	  Say Y here if you want support for Bosch M_CAN controller in ArtInChip SoC.
+
+config AIC_RPMSG_CAN
+	tristate "ArtInChip rpmsg CAN bridge (RTSS r_mcan -> SocketCAN)"
+	depends on CAN_DEV && RPMSG
+	default n
+	help
+	  Virtual SocketCAN interface bridged over the "rpmsg-can" channel to
+	  the RTSS r_mcan0 controller. Say Y to expose the RTSS-owned CAN bus
+	  as a standard Linux can0 device.

@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+config NET_ARTINCHIP_MAC
+        tristate "ArtInChip Gigabit Ethernet driver"
+        depends on HAS_IOMEM && HAS_DMA
+        select MII
+        select PAGE_POOL
+        select PHYLINK
+        select CRC32
+        select RESET_CONTROLLER
+        help
+          This is the driver for the ArtInChip Ethernet,
+          it supports MAC and GMAC both, it has two DMA,
+          it supports ring and chain, it supports normal
+          descriptor and enhanced descriptor.
+
+if NET_ARTINCHIP_MAC
+
+  config ARTINCHIP_MAC_V13
+          tristate "ArtInChip EMAC V1.3 support for IEEE1588"
+          default n
+
+  config ARTINCHIP_MAC_V20
+          tristate "ArtInChip MAC V2.0 support for LPI, WOL, MMC"
+          default n
+
+  config ARTINCHIP_MAC_V21
+          tristate "ArtInChip GMAC V2.1 support for IEEE1588"
+          default n
+
+endif

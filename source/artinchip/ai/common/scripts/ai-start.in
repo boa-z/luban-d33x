@@ -1,0 +1,44 @@
+#!/bin/sh
+# @AI_START_NAME@: start @AI_APP_BIN@ on the D33X AI board.
+# The SDK demo image autostarts test_lvgl (S05lvgl) and mpp_disp_server
+# (S00display), which hold the display, and the other AI applications hold
+# the camera and the display. Stop them, then run the application. The
+# camera defaults (UYVY8 sensor output, NV16, 1280x720) are built into the
+# application; extra arguments are passed through.
+set -eu
+name=@AI_START_NAME@
+app_bin=@AI_APP_PATH@
+for tool in pidof sleep; do
+    command -v "$tool" >/dev/null 2>&1 || {
+        echo "$name: missing $tool" >&2
+        exit 1
+    }
+done
+[ -x "$app_bin" ] || {
+    echo "$name: missing $app_bin" >&2
+    exit 1
+}
+if pidof @AI_APP_BIN@ >/dev/null 2>&1; then
+    echo "$name: @AI_APP_BIN@ is already running" >&2
+    exit 1
+fi
+holders=
+for prog in test_lvgl mpp_disp_server fr-face-recognition test_FER test_gesture test_pe test_od; do
+    [ "$prog" = @AI_APP_BIN@ ] && continue
+    pids=$(pidof "$prog" 2>/dev/null) || pids=
+    if [ -n "$pids" ]; then
+        echo "$name: stopping $prog"
+        kill -TERM $pids 2>/dev/null || :
+        holders="$holders $prog"
+    fi
+done
+remaining=5
+while [ -n "$holders" ] && pidof $holders >/dev/null 2>&1; do
+    if [ "$remaining" -eq 0 ]; then
+        echo "$name:$holders did not stop; @AI_APP_BIN@ not started" >&2
+        exit 1
+    fi
+    sleep 1
+    remaining=$((remaining - 1))
+done
+exec "$app_bin" "$@"

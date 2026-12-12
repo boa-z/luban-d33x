@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: GPL-2.0+
+
+config AIC_DISP_DSS
+	bool
+	default y
+	depends on AIC_DISP_DE
+
+config AIC_DISP_DSS_LVDS
+	bool "ArtInChip display lvds support"
+	depends on AIC_DISP_DE
+	default y
+	select PHY_ARTINCHIP_LVDS if TARGET_D33X
+	help
+	  ArtInChip LVDS display interface with multi-PHY SYSCFG control.
+
+config AIC_DISP_DSS_RGB
+	bool "ArtInChip display rgb support"
+	depends on AIC_DISP_DE
+	help
+	  ArtInChip RGB display interface.
+
+config AIC_DISP_DSS_DBI
+	bool "ArtInChip display dbi support"
+	depends on AIC_DISP_DE
+	help
+	  ArtInChip DBI display interface.
+
+config AIC_DISP_DSS_MIPI_DSI
+	bool "ArtInChip display mipi-dsi support"
+	depends on AIC_DISP_DE
+	help
+	  ArtInChip MIPI-DSI display interface.
+
+config AIC_DISP_DSS_TVE
+	bool "ArtInChip display tve support"
+	depends on AIC_DISP_DE
+	help
+	  ArtInChip TVE display interface
+
+if AIC_DISP_DE
+
+source "drivers/video/artinchip/dss/panel/Kconfig"
+
+endif

@@ -1,0 +1,61 @@
+/* SPDX-License-Identifier: GPL-2.0 */
+#ifndef _AIC8800_FDRV_BUILTIN_NAMESPACE_H_
+#define _AIC8800_FDRV_BUILTIN_NAMESPACE_H_
+
+/* BSP and FDRV contain independent implementations with legacy global names. */
+#define MD5Decode aic_fdrv_MD5Decode
+#define MD5Encode aic_fdrv_MD5Encode
+#define MD5Final aic_fdrv_MD5Final
+#define MD5Init aic_fdrv_MD5Init
+#define MD5Transform aic_fdrv_MD5Transform
+#define MD5Update aic_fdrv_MD5Update
+#define PADDING aic_fdrv_PADDING
+#define aic_fw_path aic_fdrv_fw_path
+#define aicwf_bus_deinit aic_fdrv_bus_deinit
+#define aicwf_bus_init aic_fdrv_bus_init
+#define aicwf_dev_skb_free aic_fdrv_dev_skb_free
+#define aicwf_frame_dequeue aic_fdrv_frame_dequeue
+#define aicwf_frame_enq aic_fdrv_frame_enq
+#define aicwf_frame_queue_flush aic_fdrv_frame_queue_flush
+#define aicwf_frame_queue_init aic_fdrv_frame_queue_init
+#define aicwf_frame_queue_peek_tail aic_fdrv_frame_queue_peek_tail
+#define aicwf_frame_tx aic_fdrv_frame_tx
+#define aicwf_is_framequeue_empty aic_fdrv_is_framequeue_empty
+#define aicwf_process_rxframes aic_fdrv_process_rxframes
+#define aicwf_rx_deinit aic_fdrv_rx_deinit
+#define aicwf_rx_init aic_fdrv_rx_init
+#define aicwf_rxframe_enqueue aic_fdrv_rxframe_enqueue
+#define aicwf_sdio_aggr aic_fdrv_sdio_aggr
+#define aicwf_sdio_aggr_send aic_fdrv_sdio_aggr_send
+#define aicwf_sdio_aggrbuf_reset aic_fdrv_sdio_aggrbuf_reset
+#define aicwf_sdio_bus_init aic_fdrv_sdio_bus_init
+#define aicwf_sdio_flow_ctrl aic_fdrv_sdio_flow_ctrl
+#define aicwf_sdio_func_deinit aic_fdrv_sdio_func_deinit
+#define aicwf_sdio_func_init aic_fdrv_sdio_func_init
+#define aicwf_sdio_hal_irqhandler aic_fdrv_sdio_hal_irqhandler
+#define aicwf_sdio_readb aic_fdrv_sdio_readb
+#define aicwf_sdio_readframes aic_fdrv_sdio_readframes
+#define aicwf_sdio_recv_pkt aic_fdrv_sdio_recv_pkt
+#define aicwf_sdio_reg_init aic_fdrv_sdio_reg_init
+#define aicwf_sdio_release aic_fdrv_sdio_release
+#define aicwf_sdio_send aic_fdrv_sdio_send
+#define aicwf_sdio_send_pkt aic_fdrv_sdio_send_pkt
+#define aicwf_sdio_txpkt aic_fdrv_sdio_txpkt
+#define aicwf_sdio_writeb aic_fdrv_sdio_writeb
+#define aicwf_sdiov3_func_init aic_fdrv_sdiov3_func_init
+#define aicwf_tx_deinit aic_fdrv_tx_deinit
+#define aicwf_tx_init aic_fdrv_tx_init
+#define chip_mcu_id aic_fdrv_chip_mcu_id
+#define chip_sub_id aic_fdrv_chip_sub_id
+#define crc8_ponl_107 aic_fdrv_crc8_ponl_107
+#define rwnx_cmd_mgr_deinit aic_fdrv_cmd_mgr_deinit
+#define rwnx_cmd_mgr_init aic_fdrv_cmd_mgr_init
+#define rwnx_rx_handle_msg aic_fdrv_rx_handle_msg
+#define rwnx_send_dbg_mem_block_write_req aic_fdrv_send_dbg_mem_block_write_req
+#define rwnx_send_dbg_mem_mask_write_req aic_fdrv_send_dbg_mem_mask_write_req
+#define rwnx_send_dbg_mem_read_req aic_fdrv_send_dbg_mem_read_req
+#define rwnx_send_dbg_mem_write_req aic_fdrv_send_dbg_mem_write_req
+#define rwnx_send_dbg_start_app_req aic_fdrv_send_dbg_start_app_req
+#define testmode aic_fdrv_testmode
+
+#endif

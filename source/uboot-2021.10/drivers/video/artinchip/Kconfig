@@ -1,0 +1,82 @@
+# SPDX-License-Identifier: GPL-2.0
+
+menuconfig ARTINCHIP_GRAPHICS
+	bool "Artinchip Graphics support"
+
+if ARTINCHIP_GRAPHICS
+
+config VIDEO_ARTINCHIP
+	bool
+	default AIC_DISP_DE_LEGACY || AIC_DISP_DE
+
+config AIC_DISP_DE_LEGACY
+	bool "Enable ArtInChip Video Support"
+	depends on DM_VIDEO && ARTINCHIP_GRAPHICS
+	depends on TARGET_D211
+	select LOGO_DECODE_ARTINCHIP
+	default y
+
+config AIC_DISP_DE
+	bool "Enable ArtInChip Video Support"
+	depends on DM_VIDEO && ARTINCHIP_GRAPHICS
+	depends on TARGET_D33X
+	select LOGO_DECODE_ARTINCHIP
+	default y
+
+config VIDEO_ARTINCHIP_MAX_XRES
+	int "Maximum horizontal resolution (for memory allocation purposes)"
+	default 1920
+	help
+	  The maximum horizontal resolution to support for the framebuffer.
+	  This configuration is used for reserving/allocating memory for the
+	  framebuffer during device-model binding/probing.
+
+config VIDEO_ARTINCHIP_MAX_YRES
+	int "Maximum vertical resolution (for memory allocation purposes)"
+	default 1080
+	help
+	  The maximum vertical resolution to support for the framebuffer.
+	  This configuration is used for reserving/allocating memory for the
+	  framebuffer during device-model binding/probing.
+
+config VIDEO_ARTINCHIP_MAX_BPP
+	int "Maximum bits per pixel (for memory allocation purposes)"
+	default 32
+	help
+	  The maximum bits per pixel to support for the framebuffer.
+	  This configuration is used for reserving/allocating memory for the
+	  framebuffer during device-model binding/probing.
+
+config PROGRESS_BAR
+	bool "Support PROGRESS BAR (upgrading from SD card or UDISK)"
+	default n
+	help
+		Enable a progress bar during the system boot process, available when burning to SD card or upgrading from UDISK.
+
+config AICUPG_DISP_LOGO_BOOT_DEVICE_SDFAT32
+	bool "Board has BD_SDFAT32 in boot_param (use aic_disp_logo with BD_SDFAT32)"
+	default y
+	help
+	  Select this if the board's boot_param.h defines BD_SDFAT32.
+	  Boards without BD_SDFAT32 should leave this unset to use
+	  aic_disp_logo_from_fat() for udisk burn logo display.
+
+config JPEG_LOGO_IMAGE
+	bool "Support JPEG BOOT LOGO"
+	default n
+	help
+		Enable display of a JPEG image as the boot logo.
+
+if AIC_DISP_DE_LEGACY
+source "drivers/video/artinchip/display/Kconfig"
+endif
+
+if AIC_DISP_DE
+source "drivers/video/artinchip/dss/Kconfig"
+endif
+
+endif
+
+# The VE decoder is also used for hardware gzip decompression, which does
+# not need the display stack, so keep it selectable without graphics.
+source "drivers/video/artinchip/decoder/Kconfig"

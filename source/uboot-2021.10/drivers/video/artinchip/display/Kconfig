@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: GPL-2.0+
+
+config AIC_DISP_RGB
+	bool "ArtInChip display rgb support"
+	depends on VIDEO_ARTINCHIP && AIC_DISP_DE_LEGACY
+	default n
+	help
+	  ArtInChip display rgb support
+
+config AIC_DISP_LVDS
+	bool "ArtInChip display lvds support"
+	depends on VIDEO_ARTINCHIP && AIC_DISP_DE_LEGACY
+	default n
+	help
+	  ArtInChip display lvds support
+
+config AIC_DISP_MIPI_DSI
+	bool "ArtInChip display mipi-dsi support"
+	depends on VIDEO_ARTINCHIP && AIC_DISP_DE_LEGACY
+	default n
+	help
+	  ArtInChip display mipi-dsi support
+
+config AIC_DISP_MIPI_DSI_V1_0
+	bool
+	default y
+	depends on AIC_DISP_MIPI_DSI && RISCV
+	help
+	  Artinchip display mipi-dsi v1.0
+
+config AIC_DISP_MIPI_DBI
+	bool "ArtInChip display mipi-dbi support"
+	depends on VIDEO_ARTINCHIP && AIC_DISP_DE_LEGACY
+	default n
+	help
+	  ArtInChip display mipi-dbi support
+
+config AIC_DSI_LEGACY_PACKET
+	bool "enable MIPI-DSI legacy packet config"
+	default n
+	depends on AIC_DISP_MIPI_DSI
+	help
+	  Choose this option if you have a need for the legacy luban
+	  sdk version support. If in doubt, say "N".
+
+if AIC_DISP_DE_LEGACY
+
+source "drivers/video/artinchip/display/panel/Kconfig"
+
+endif

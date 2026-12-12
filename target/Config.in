@@ -1,0 +1,46 @@
+choice
+	prompt "Chip select"
+
+config LUBAN_CHIP_D33X
+	bool "d33x"
+	select BR2_riscv
+
+endchoice
+
+if LUBAN_CHIP_D33X
+source target/d33x/Config.in
+endif
+
+config LUBAN_CHIP_NAME
+	string
+	default "d33x" if LUBAN_CHIP_D33X
+
+config LUBAN_BOARD_NAME
+	string
+	default LUBAN_BOARD_OF_D33X if LUBAN_CHIP_D33X
+
+# Hardware capabilities of the selected chip. Packages pick their own
+# defaults from these symbols instead of testing LUBAN_CHIP_*, so the
+# chip knowledge stays in this file and a new chip only has to be
+# described here.
+#
+# Note: a capability cannot be propagated with "select" into a package
+# that offers the choice as a "choice" entry -- kconfig silently ignores
+# selects on choice members. Such packages use
+# "default <member> if <capability>" on the choice instead.
+
+# 2D graphics engine of the chip, taken from its device tree (the "ge"
+# or "artvg" node). The mapping is the "default y if" lines below.
+config LUBAN_SOC_HAS_GE2D
+	bool
+
+config LUBAN_SOC_HAS_ARTVG
+	bool
+	default y if LUBAN_CHIP_D33X
+
+# Display engine (DE), driven through the "display-subsystem" node. It
+# is the display path of every chip of this SDK version; the symbol lets
+# packages default to the mpp_disp backend without naming a chip.
+config LUBAN_SOC_HAS_MPP_DISP
+	bool
+	default y if LUBAN_CHIP_D33X

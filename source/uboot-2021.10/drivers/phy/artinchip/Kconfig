@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: GPL-2.0+
+
+config PHY_ARTINCHIP_LVDS
+	bool "ArtInChip SoC LVDS analog PHY support"
+	depends on PHY
+	help
+	  Enable this to support the ArtInChip LVDS analog PHY.
+
+config PHY_ARTINCHIP_MIPI_DPHY
+	bool "ArtInChip SoC MIPI D-PHY support"
+	depends on PHY
+	select MIPI_DPHY_HELPERS
+	help
+	  Enable this to support the ArtInChip MIPI D-PHY.

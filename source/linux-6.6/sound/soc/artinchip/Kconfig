@@ -1,0 +1,91 @@
+# SPDX-License-Identifier: GPL-2.0-only
+config SND_SOC_AIC_I2S
+	tristate "ArtInChip I2S Support"
+	depends on ARCH_ARTINCHIP || COMPILE_TEST
+	select SND_SOC_GENERIC_DMAENGINE_PCM
+	select REGMAP_MMIO
+	help
+	  Say Y or M if you want to add support for codecs attached to
+	  the ArtInChip I2S. You will also need to select the
+	  individual machine drivers to support below.
+
+config SND_SOC_AIC_SAI
+	tristate "ArtInChip SAI Support"
+	depends on ARCH_ARTINCHIP || COMPILE_TEST
+	select SND_SOC_GENERIC_DMAENGINE_PCM
+	select REGMAP_MMIO
+	help
+	  Say Y or M if you want to add support for codecs attached to
+	  the ArtInChip SAI. You will also need to select the
+	  individual machine drivers to support below.
+
+	  If you have an ArtInChip-based platform and want to use its
+	  audio functionality, say Y or M here.
+
+	  To use this drivers, you will also need to enable the appropriate
+	  machine driver under this option.
+
+config SND_SOC_AIC_CODEC_V10
+	bool
+
+config SND_SOC_AIC_CODEC
+	tristate "ArtInChip CODEC Support"
+	depends on ARCH_ARTINCHIP || COMPILE_TEST
+	select SND_SOC_GENERIC_DMAENGINE_PCM
+	select REGMAP_MMIO
+	select SND_SOC_AIC_CODEC_V10 if RISCV
+	help
+	  Say Y or M if you want to add support for codecs attached to
+	  the ArtInChip I2S. You will also need to select the
+	  individual machine drivers to support below.
+
+config SND_SOC_AIC_AC102
+	tristate "ArtInChip boards using a AC102 codec"
+	depends on I2C
+	select SND_SOC_AIC_I2S
+	select SND_SOC_AC102
+	help
+	  Say Y or M here if you want to add support for SoC audio on ArtInChip
+	  boards using the AC102 codec.
+
+config SND_SOC_AIC_AC107
+	tristate "ArtInChip boards using a AC107 codec"
+	depends on I2C
+	select SND_SOC_AIC_I2S
+	select SND_SOC_AC107
+	help
+	  Say Y or M here if you want to add support for SoC audio on ArtInChip
+	  boards using the AC107 codec.
+
+config SND_SOC_AIC_SGTL5000
+	tristate "ArtInChip boards using a SGTL5000 codec"
+	depends on I2C
+	select SND_SOC_AIC_I2S
+	select SND_SOC_SGTL5000
+	help
+	  Say Y or M here if you want to add support for SoC audio on ArtInChip
+	  boards using the SGTL5000 codec.
+
+config SND_SOC_AIC_ES8388
+	tristate "ArtInChip boards using a ES8388/ES8328 codec"
+	depends on I2C
+	select SND_SOC_AIC_SAI
+	select SND_SOC_AIC_I2S
+	select SND_SOC_ES8328_I2C
+	help
+	  Say Y or M here if you want to add support for SoC audio on ArtInChip
+	  boards using the ES8388/ES8328 codec.
+
+config SND_SOC_AIC_JY6311
+	tristate "ArtInChip boards using a JY6311 codec"
+	depends on I2C
+	select SND_SOC_AIC_SAI
+	select SND_SOC_AIC_I2S
+	select SND_SOC_JY6311
+	help
+	  Say Y or M here if you want to add support for SoC audio on ArtInChip
+	  boards using the JY6311 codec.
+
+	  Each codec is identified by the "codec-id" property of its DT node,
+	  which selects both the codec component instance and the codec DAI
+	  name ("jy6311-codec<codec-id>").

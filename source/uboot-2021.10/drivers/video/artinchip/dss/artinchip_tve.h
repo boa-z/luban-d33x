@@ -1,0 +1,237 @@
+/* SPDX-License-Identifier: GPL-2.0+ */
+/*
+ * Copyright (C) 2026 ArtInChip Technology Co., Ltd.
+ * Authors:  Zixuan Zhou <zixuan.zhou@artinchip.com>
+ */
+
+#ifndef _ARTINCHIP_TVE_H_
+#define _ARTINCHIP_TVE_H_
+
+#include <linux/bitops.h>
+#include <linux/types.h>
+
+enum tve_mode {
+	TVE_NTSC_M	= 0x0,
+	TVE_PAL		= 0x1,
+	TVE_NTSC_960H	= 0x2,
+	TVE_PAL_960H	= 0x3,
+	TVE_720P_25	= 0x12,
+	TVE_720P_30	= 0x14,
+	TVE_720P_50	= 0x15,
+	TVE_720P_59	= 0x16,
+	TVE_720P_60	= 0x17,
+	TVE_1080P_24	= 0x19,
+	TVE_1080P_25	= 0x1A,
+	TVE_1080P_29	= 0x1B,
+	TVE_1080P_30	= 0x1C,
+	TVE_960P_30	= 0x23,
+	TVE_1440P_25	= 0x60,
+	TVE_1440P_30	= 0x61,
+	TVE_1980P_12_5	= 0x62,
+	TVE_1980P_20	= 0x63,
+	TVE_2160P_15	= 0x64
+};
+
+enum tve_format {
+	NTSC_PAL	= 0x0,
+	HD_A		= 0x4,
+	HD_C		= 0x5,
+	HD_T		= 0x6
+};
+
+/* The following registers support automatic loading */
+#define TVE_CTL1_MODE_MASK		GENMASK(6, 0)
+#define TVE_CTL1_MODE(x)		(((x) & 0x07F) << 0)
+#define TVE_CTL1_BIST			BIT(7)
+
+#define TVE_CTL2_AUTO_EN		BIT(7)
+#define TVE_CTL2_FORMAT_MASK		GENMASK(2, 0)
+#define TVE_CTL2_FORMAT(x)		(((x) & 0x7) << 0)
+
+#define TVE_SYNC_SCALING_MASK		GENMASK(7, 0)
+#define TVE_SYNC_SCALING(x)		(((x) & 0x0FF) << 0)
+#define TVE_Y_SCALING_MASK		GENMASK(7, 0)
+#define TVE_Y_SCALING(x)		(((x) & 0x0FF) << 0)
+#define TVE_UV_SCALING_MASK		GENMASK(7, 0)
+#define TVE_UV_SCALING(x)		(((x) & 0x0FF) << 0)
+#define TVE_Cb_SCALING_MASK		GENMASK(7, 0)
+#define TVE_Cb_SCALING(x)		(((x) & 0x0FF) << 0)
+#define TVE_Cr_SCALING_MASK		GENMASK(7, 0)
+#define TVE_Cr_SCALING(x)		(((x) & 0x0FF) << 0)
+
+#define TVE_H_PHASE_MASK		GENMASK(12, 0)
+#define TVE_H_PHASE(x)			(((x) & 0x1FFF) << 0)
+#define TVE_H_BLANK_START_MASK		GENMASK(12, 0)
+#define TVE_H_BLANK_START(x)		(((x) & 0x1FFF) << 0)
+#define TVE_H_BLANK_END_MASK		GENMASK(12, 0)
+#define TVE_H_BLANK_END(x)		(((x) & 0x1FFF) << 0)
+#define TVE_H_SYNC_START_MASK		GENMASK(12, 0)
+#define TVE_H_SYNC_START(x)		(((x) & 0x1FFF) << 0)
+#define TVE_H_BROAD1_START_MASK		GENMASK(12, 0)
+#define TVE_H_BROAD1_START(x)		(((x) & 0x1FFF) << 0)
+#define TVE_H_BROAD1_WIDTH_MASK		GENMASK(12, 0)
+#define TVE_H_BROAD1_WIDTH(x)		(((x) & 0x1FFF) << 0)
+#define TVE_H_BROAD2_START_MASK		GENMASK(12, 0)
+#define TVE_H_BROAD2_START(x)		(((x) & 0x1FFF) << 0)
+#define TVE_H_BROAD2_WIDTH_MASK		GENMASK(12, 0)
+#define TVE_H_BROAD2_WIDTH(x)		(((x) & 0x1FFF) << 0)
+#define TVE_H_SYNC_END_MASK		GENMASK(12, 0)
+#define TVE_H_SYNC_END(x)		(((x) & 0x1FFF) << 0)
+
+#define TVE_BURST_AMP_MASK		GENMASK(7, 0)
+#define TVE_BURST_AMP(x)		(((x) & 0x0FF) << 0)
+#define TVE_BURST_GATE_START_MASK	GENMASK(12, 0)
+#define TVE_BURST_GATE_START(x)		(((x) & 0x1FFF) << 0)
+#define TVE_BURST_GATE_END_MASK		GENMASK(12, 0)
+#define TVE_BURST_GATE_END(x)		(((x) & 0x1FFF) << 0)
+#define TVE_BURST_REST_START_MASK	GENMASK(12, 0)
+#define TVE_BURST_REST_START(x)		(((x) & 0x1FFF) << 0)
+#define TVE_BURST_REST_END_MASK		GENMASK(12, 0)
+#define TVE_BURST_REST_END(x)		(((x) & 0x1FFF) << 0)
+
+#define TVE_HALFLINE_START_MASK		GENMASK(12, 0)
+#define TVE_HALFLINE_START(x)		(((x) & 0x1FFF) << 0)
+
+#define TVE_EQUALIZING1_END_MASK	GENMASK(12, 0)
+#define TVE_EQUALIZING1_END(x)		(((x) & 0x1FFF) << 0)
+#define TVE_EQUALIZING2_END_MASK	GENMASK(12, 0)
+#define TVE_EQUALIZING2_END(x)		(((x) & 0x1FFF) << 0)
+
+#define TVE_V_PHASE_MASK		GENMASK(11, 0)
+#define TVE_V_PHASE(x)			(((x) & 0x0FFF) << 0)
+#define TVE_V_SYNC1_START_MASK		GENMASK(11, 0)
+#define TVE_V_SYNC1_START(x)		(((x) & 0x0FFF) << 0)
+#define TVE_V_SYNC1_END_MASK		GENMASK(11, 0)
+#define TVE_V_SYNC1_END(x)		(((x) & 0x0FFF) << 0)
+#define TVE_V_SYNC2_START_MASK		GENMASK(11, 0)
+#define TVE_V_SYNC2_START(x)		(((x) & 0x0FFF) << 0)
+#define TVE_V_SYNC2_END_MASK		GENMASK(11, 0)
+#define TVE_V_SYNC2_END(x)		(((x) & 0x0FFF) << 0)
+#define TVE_V_BLANK1_START_MASK		GENMASK(11, 0)
+#define TVE_V_BLANK1_START(x)		(((x) & 0x0FFF) << 0)
+#define TVE_V_BLANK1_END_MASK		GENMASK(11, 0)
+#define TVE_V_BLANK1_END(x)		(((x) & 0x0FFF) << 0)
+#define TVE_V_BLANK2_START_MASK		GENMASK(11, 0)
+#define TVE_V_BLANK2_START(x)		(((x) & 0x0FFF) << 0)
+#define TVE_V_BLANK2_END_MASK		GENMASK(11, 0)
+#define TVE_V_BLANK2_END(x)		(((x) & 0x0FFF) << 0)
+
+#define TVE_FSC_SEED_MASK		GENMASK(31, 0)
+#define TVE_FSC_SEED(x)			(((x) & 0xFFFFFFFF) << 0)
+
+/* Register offset */
+#define TVE_CTL1			0x000
+#define TVE_CTL2			0x010
+#define TVE_INT_EN			0x020
+#define TVE_INT_STA			0x030
+#define TVE_SCALING_BASE		0x040
+#define TVE_BURST_BASE			0x050
+#define TVE_HORIZONTAL_BASE		0x100
+#define TVE_HALFLINE			0x280
+#define TVE_EQUALIZING1			0x2A0
+#define TVE_EQUALIZING2			0x2C0
+#define TVE_VERTICAL_BASE		0x400
+#define TVE_FSC				0x600
+#define TVE_NTSC			0x680
+#define TVE_DCT_BASE			0xB80
+#define TVE_ANA_CTRL			0xC00
+#define TVE_VERSION			0xFFC
+
+/* scaling */
+#define TVE_SYNC_SCALING_ADDR		(TVE_SCALING_BASE + 0x000)
+#define TVE_Y_SCALING_ADDR		(TVE_SCALING_BASE + 0x020)
+#define TVE_UV_SCALING_ADDR		(TVE_SCALING_BASE + 0x030)
+#define TVE_Cb_SCALING_ADDR		(TVE_SCALING_BASE + 0x040)
+#define TVE_Cr_SCALING_ADDR		(TVE_SCALING_BASE + 0x050)
+
+/* TVE Horizontal Phase */
+#define TVE_H_PHASE_ADDR		(TVE_HORIZONTAL_BASE + 0x000)
+#define TVE_H_BLANK_START_ADDR		(TVE_HORIZONTAL_BASE + 0x020)
+#define TVE_H_BLANK_END_ADDR		(TVE_HORIZONTAL_BASE + 0x040)
+#define TVE_H_SYNC_START_ADDR		(TVE_HORIZONTAL_BASE + 0x060)
+#define TVE_H_BROAD1_START_ADDR		(TVE_HORIZONTAL_BASE + 0x080)
+#define TVE_H_BROAD1_WIDTH_ADDR		(TVE_HORIZONTAL_BASE + 0x0A0)
+#define TVE_H_BROAD2_START_ADDR		(TVE_HORIZONTAL_BASE + 0x140)
+#define TVE_H_BROAD2_WIDTH_ADDR		(TVE_HORIZONTAL_BASE + 0x160)
+#define TVE_H_SYNC_END_ADDR		(TVE_HORIZONTAL_BASE + 0x120)
+
+/* TVE Burst */
+#define TVE_BURST_AMP_ADDR		(TVE_BURST_BASE + 0x000)
+#define TVE_BURST_GATE_START_ADDR	(TVE_BURST_BASE + 0x170)
+#define TVE_BURST_GATE_END_ADDR		(TVE_BURST_BASE + 0x290)
+#define TVE_BURST_REST_START_ADDR	(TVE_BURST_BASE + 0x190)
+#define TVE_BURST_REST_END_ADDR		(TVE_BURST_BASE + 0x1B0)
+
+/* TVE Vertical Phase */
+#define TVE_V_PHASE_ADDR		(TVE_VERTICAL_BASE + 0x000)
+#define TVE_V_BLANK1_START_ADDR		(TVE_VERTICAL_BASE + 0x020)
+#define TVE_V_BLANK1_END_ADDR		(TVE_VERTICAL_BASE + 0x040)
+#define TVE_V_SYNC1_START_ADDR		(TVE_VERTICAL_BASE + 0x060)
+#define TVE_V_SYNC1_END_ADDR		(TVE_VERTICAL_BASE + 0x080)
+#define TVE_V_SYNC2_START_ADDR		(TVE_VERTICAL_BASE + 0x0A0)
+#define TVE_V_SYNC2_END_ADDR		(TVE_VERTICAL_BASE + 0x0C0)
+#define TVE_V_BLANK2_START_ADDR		(TVE_VERTICAL_BASE + 0x0E0)
+#define TVE_V_BLANK2_END_ADDR		(TVE_VERTICAL_BASE + 0x100)
+
+/* Analog configuration values */
+#define TVE_SYNC_SCALING_CVBS	0x60
+#define TVE_Y_SCALING_NTSC	0x60
+#define TVE_Y_SCALING_PAL	0x40
+#define TVE_Y_SCALING_HD	0x50
+#define TVE_BURST_AMP_CVBS	0x28
+#define TVE_CR_SCALING_CVBS	0xa0
+#define TVE_CB_SCALING_HD	0xf0
+#define TVE_CR_SCALING_HD	0xc0
+#define TVE_H_PHASE_NTSC	0x10
+#define TVE_H_PHASE_PAL		0x0f
+#define TVE_ANA_CTRL_NTSC	0x0202f010
+#define TVE_ANA_CTRL_PAL	0x0202f010
+#define TVE_ANA_CTRL_720P_AHD	0x0202f010
+#define TVE_ANA_CTRL_HD		0x0202f011
+#define TVE_PAL_V_BLANK1_END	21
+#define TVE_PAL_V_BLANK2_END	334
+#define TVE_BURST_GATE_START_HD	0x8d
+#define TVE_BURST_GATE_END_HD	0xc8
+#define TVE_FSC_SEED_HD		0x245ccccc
+#define TVE_CVI_V_PHASE		748
+#define TVE_CVI_V_BLANK_START	748
+#define TVE_CVI_UV_SCALING	229
+#define TVE_CVI_BURST_AMP	25
+#define TVE_CVI_FSC_SEED	0x24444444
+#define TVE_H_BLANK_START_1080P	1592
+#define TVE_720P_AHD_CR_SCALING	0xf0
+#define TVE_720P_AHD_BURST_AMP	0x24
+#define TVE_720P_AHD_V_BLANK_START	748
+#define TVE_720P_AHD_V_BLANK_END	0x1c
+#define TVE_720P_AHD_H_BLANK_START	1604
+#define TVE_720P_AHD_H_BLANK_END	310
+#define TVE_720P_AHD_H_SYNC_END	127
+#define TVE_720P_AHD_BURST_GATE_END	208
+#define TVE_720P_AHD_FSC_SEED	0x13c42c6f
+#define TVE_1080P_AHD_CR_SCALING	0xf0
+#define TVE_1080P_AHD_BURST_AMP		0x24
+#define TVE_1080P_AHD_H_BLANK_START	0x880
+#define TVE_1080P_AHD_H_BLANK_END	0x100
+#define TVE_1080P_AHD_BURST_GATE_END	0xd8
+#define TVE_1080P_AHD_FSC_SEED		0x14b298b7
+#define TVE_TVI_SYNC_SCALING	128
+#define TVE_TVI_Y_SCALING	97
+#define TVE_TVI_H_BLANK_START	1576
+#define TVE_TVI_H_BLANK_END	296
+#define TVE_TVI_H_SYNC_END	80
+#define TVE_TVI_H_BROAD1_START	296
+#define TVE_TVI_H_BROAD1_WIDTH	1576
+#define TVE_TVI_H_BROAD2_START	296
+#define TVE_TVI_H_BROAD2_WIDTH	1576
+#define TVE_TVI_BURST_GATE_START	100
+#define TVE_TVI_BURST_GATE_END	171
+#define TVE_TVI_V_PHASE	747
+#define TVE_TVI_V_BLANK_START	745
+#define TVE_TVI_V_BLANK_END	25
+#define TVE_TVI_V_SYNC_END	5
+#define TVE_TVI_FSC_SEED	0x245da47e
+
+/* AHD 720p output has 20 extra active pixels for source detection */
+#define TVE_AHD_EXTRA_WIDTH	20
+
+#endif /* _ARTINCHIP_TVE_H_ */

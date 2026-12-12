@@ -1,0 +1,143 @@
+/ {
+	aliases {
+	};
+
+	config {
+		u-boot,mmc-env-partition = "env";
+	};
+
+	cpus {
+		u-boot,dm-pre-reloc;
+		cpu0: cpu@0 {
+			u-boot,dm-pre-reloc;
+		};
+	};
+
+	memory@0 {
+		u-boot,dm-pre-reloc;
+	};
+
+	clocks {
+		u-boot,dm-pre-reloc;
+	};
+
+	soc {
+		u-boot,dm-pre-reloc;
+	};
+
+	timer {
+		u-boot,dm-pre-reloc;
+	};
+};
+
+&cmu {
+	u-boot,dm-pre-reloc;
+};
+
+&rst {
+	u-boot,dm-pre-reloc;
+};
+
+&clk_24m {
+	u-boot,dm-pre-reloc;
+};
+
+&clk_32k {
+	u-boot,dm-pre-reloc;
+};
+
+&rst {
+	u-boot,dm-pre-reloc;
+};
+
+&uart0 {
+	u-boot,dm-pre-reloc;
+};
+
+&sdmc0 {
+	u-boot,dm-pre-reloc;
+};
+
+&sdmc1 {
+	u-boot,dm-pre-reloc;
+};
+
+&dma0 {
+	u-boot,dm-pre-reloc;
+};
+
+&spienc {
+	u-boot,dm-pre-reloc;
+};
+
+&spi0 {
+	u-boot,dm-pre-reloc;
+};
+
+&spi1 {
+	u-boot,dm-pre-reloc;
+};
+
+&de0 {
+	u-boot,dm-pre-reloc;
+};
+
+&dp0 {
+	u-boot,dm-pre-reloc;
+};
+
+&dp1 {
+	u-boot,dm-pre-reloc;
+};
+
+&dss {
+	u-boot,dm-pre-reloc;
+};
+
+&dp0_out0 {
+	u-boot,dm-pre-reloc;
+};
+
+&dp1_out0 {
+	u-boot,dm-pre-reloc;
+};
+
+&ve {
+	u-boot,dm-pre-reloc;
+};
+
+&rgb0 {
+	u-boot,dm-pre-reloc;
+};
+
+&{/panel_rgb0} {
+	u-boot,dm-pre-reloc;
+};
+
+&rgb0_in_0 {
+	u-boot,dm-pre-reloc;
+};
+
+&rgb0_out_0 {
+	u-boot,dm-pre-reloc;
+};
+
+&{/panel_rgb0/panel-timing} {
+	u-boot,dm-pre-reloc;
+};
+
+&panel_rgb0_in {
+	u-boot,dm-pre-reloc;
+};
+
+&rt_pinctrl {
+	u-boot,dm-pre-reloc;
+};
+
+&gpio_r {
+	u-boot,dm-pre-reloc;
+};
+
+&backlight {
+	u-boot,dm-pre-reloc;
+};

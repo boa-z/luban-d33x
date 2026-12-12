@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: GPL-2.0-only
+choice
+	prompt "ArtInChip Panel Drivers"
+
+config AIC_PANEL_RGB_GENERAL
+	tristate "ArtInChip general RGB panel"
+	depends on AIC_DISP_RGB
+	help
+	  ArtInChip general RGB panel
+
+config AIC_PANEL_LVDS_GENERAL
+	tristate "ArtInChip general LVDS panel"
+	depends on AIC_DISP_LVDS
+	help
+	  ArtInChip general LVDS panel
+
+config AIC_PANEL_SRGB_HX8238
+	tristate "ArtInChip srgb panel driver for HX8238"
+	depends on AIC_DISP_RGB
+	help
+	  ArtInChip SRGB HX8238 panel
+
+config AIC_PANEL_RGB_ST7796S
+	tristate "ArtInChip rgb panel driver for ST7796S"
+	depends on AIC_DISP_RGB
+	select AIC_DISP_SPI_INIT
+	help
+	  ArtInChip st7796s(320x480) panel driver. Init by SPI Controller.
+
+config AIC_PANEL_DBI_ILI9486L
+	tristate "ArtInChip dbi panel driver for ILI9486L"
+	depends on AIC_DISP_MIPI_DBI
+	help
+	  ArtInChip MIPI DBI Type B (I8080) panel driver for ILI9486L
+
+config AIC_PANEL_DBI_ILI9488
+	tristate "ArtInChip dbi panel driver for ILI9488"
+	depends on AIC_DISP_MIPI_DBI
+	help
+	  ArtInChip MIPI DBI Type B (I8080) panel driver for ILI9488
+
+config AIC_PANEL_DBI_ILI9341
+	tristate "ArtInChip dbi panel driver for ILI9341"
+	depends on AIC_DISP_MIPI_DBI
+	help
+	  ArtInChip MIPI DBI Type C (SPI) panel driver for ILI9341
+
+config AIC_PANEL_DBI_ST77903
+	tristate "ArtInChip dbi panel driver for ST77903"
+	depends on AIC_DISP_MIPI_DBI
+	help
+	  ArtInChip MIPI DBI Type C (SPI) panel driver for ST77903
+
+endchoice

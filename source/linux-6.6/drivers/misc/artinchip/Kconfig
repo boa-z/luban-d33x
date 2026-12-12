@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: GPL-2.0-only
+
+config ARTINCHIP_SYSCFG
+	bool "SYSCFG driver for ArtInChip SoC"
+	depends on ARCH_ARTINCHIP
+	help
+	  SYSCFG should enable some configuration for USB/GMAC before
+	  initialization. So, select this if you want to use them first.
+
+if ARTINCHIP_SYSCFG
+
+choice
+	prompt "SYSCFG Drivers version"
+	default ARTINCHIP_SYSCFG_V2X
+	help
+	  This choice allows you to select the version of the ArtInChip SYSCFG drivers.
+
+config ARTINCHIP_SYSCFG_V2X
+	bool "SYSCFG V2.x"
+	depends on MACH_D33X
+	select MFD_SYSCON
+	help
+	  Select this option if you are using SYSCFG V2.x of ArtInChip SoC.
+endchoice
+
+endif
+

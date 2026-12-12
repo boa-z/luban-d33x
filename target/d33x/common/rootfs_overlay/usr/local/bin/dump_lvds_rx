@@ -1,0 +1,185 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (C) 2025-2026 ArtInChip.
+#
+# dump_lvds_rx - decode the live state of the ArtInChip LVDS Receiver (LVDS-RX)
+#                write-back controller via user-space devmem, using the
+#                dump_common.sh framework.
+
+SELF_DIR=$(dirname "$0")
+for _d in "$SELF_DIR" /usr/local/bin /usr/bin; do
+	[ -f "$_d/dump_common.sh" ] && { . "$_d/dump_common.sh"; break; }
+done
+
+DUMP_MODULE="LVDS RX (Receiver write-back) v1.0"
+DUMP_DEFAULT_BASE=0x18812000
+DUMP_NODE="lvds-rx@"
+# CMU clock gate for this IP (aic-cmu-v3x.h: CLK_LVDS_RX_REG 0x089C + CMU base).
+# dc_main probes it first and skips the register dump when the clock is off
+# (bus-hang guard); reading a gated IP can stall the bus, so there is no override.
+DUMP_CLK_REG=0x1802089C
+DUMP_CMU_BASE=0x18020000
+
+# ---------------------------------------------------------------------------
+# Enum tables (keys are DECIMAL, matching the extracted field value)
+# ---------------------------------------------------------------------------
+dc_enum RGBORDER "0=RGB;1=BGR"
+dc_enum LINKSEL  "0=LVDS0;1=LVDS1"          # CHn_INDEX: which input feeds this ch
+dc_enum CLRMODE  "0=current frame;1=whole RX"
+
+# ---------------------------------------------------------------------------
+# Overview hook: compact one-glance state (only safe R / RO / W1C reads)
+# ---------------------------------------------------------------------------
+module_overview()
+{
+	pr_hdr "Overview"
+
+	readl "$(regaddr "$BASE_I" 0x000)"; ctl=$REG_INT
+	readl "$(regaddr "$BASE_I" 0x004)"; chl=$REG_INT
+
+	en=$(( ctl & 1 ))
+	dual=$(( (ctl >> 10) & 1 ))
+	l0=$(( (ctl >> 8) & 1 )); l1=$(( (ctl >> 9) & 1 ))
+	if [ "$en" -eq 1 ]; then col=$C_OK; else col=$C_ERR; fi
+	if [ "$dual" -eq 1 ]; then link=dual; else link=single; fi
+	printf "  ${C_KEY}%-10s${C_RST} ${col}%s${C_RST}  link=%s  LVDS0_rx=%s  LVDS1_rx=%s  CHL_IRQ=0x%X\n" \
+		"Module" "$(fmt_onoff "$en")" "$link" "$(fmt_onoff "$l0")" \
+		"$(fmt_onoff "$l1")" "$((chl & 3))"
+
+	# Per-channel live capture state (ch block base = 0x100*(ch+1)).
+	c=0
+	while [ "$c" -lt 2 ]; do
+		cb=$(( BASE_I + 0x100 * (c + 1) ))
+		readl "$(regaddr "$cb" 0x10)"; inh=$REG_INT   # IN_HOR_SIZE
+		readl "$(regaddr "$cb" 0x14)"; inv=$REG_INT   # IN_VER_SIZE
+		readl "$(regaddr "$cb" 0x34)"; cf=$REG_INT    # CURRENT_FRAME
+		readl "$(regaddr "$cb" 0x38)"; octl=$REG_INT  # OUT_CTL (CAP_ON)
+		readl "$(regaddr "$cb" 0x04)"; sta=$REG_INT   # IRQ_STA (W1C: safe read)
+		printf "  ${C_KEY}%-10s${C_RST} in=%dx%d  curr_line=%d  cap=%s  frames_done=%d  IRQ_STA=0x%03X\n" \
+			"CH$c" \
+			"$(( (inh >> 16) & 0x7fff ))" "$(( (inv >> 16) & 0x7fff ))" \
+			"$(( inv & 0x7fff ))" "$(fmt_onoff "$((octl & 1))")" \
+			"$(( cf & 0x7fff ))" "$(( sta & 0x3ff ))"
+		c=$(( c + 1 ))
+	done
+}
+
+# ---------------------------------------------------------------------------
+# GLOBAL section: module control + QoS/AXI + version (base + 0x000)
+# ---------------------------------------------------------------------------
+dump_section_GLOBAL()
+{
+	dc_regs "$BASE_I" <<MAP
+@reg 0x000 LVDS_RX_CTL
+@fld 24 31 INIT_THR dec
+@fld 17 17 CH1_RGB_ORDER enum:RGBORDER
+@fld 16 16 CH0_RGB_ORDER enum:RGBORDER
+@fld 13 13 CH1_INDEX enum:LINKSEL
+@fld 12 12 CH0_INDEX enum:LINKSEL
+@fld 11 11 DUAL_LINK_ORDER onoff
+@fld 10 10 DUAL_LINK_EN onoff
+@fld 9 9 LVDS1_RX_EN onoff
+@fld 8 8 LVDS0_RX_EN onoff
+@fld 7 7 CLR_MODE enum:CLRMODE
+@fld 6 6 AXI_RESP_EN onoff
+@fld 5 5 CAP_IFULL_EN onoff
+@fld 4 4 GCLK_BPS onoff
+@fld 3 3 VIDEO_CONTINUE_EN onoff
+@fld 2 2 FALSE_FRAME_EN onoff
+@fld 1 1 RX_CLR onoff
+@fld 0 0 RX_EN onoff
+@reg 0x004 CHL_IRQ_STA
+@fld 1 1 CH1_IRQ_SET onoff
+@fld 0 0 CH0_IRQ_SET onoff
+@reg 0x1B8 QOS_CFG
+@fld 28 31 QOS2 hex
+@fld 24 27 QOS1 hex
+@fld 20 23 QOS0 hex
+@fld 10 19 QOS_LVL1 dec
+@fld 0 9 QOS_LVL0 dec
+@reg 0x1BC AXI_CFG
+@fld 4 6 AWPROT hex
+@fld 0 3 AWCACHE hex
+@reg 0xFFC LVDS_RX_VERSION
+@fld 0 15 VERSION hex
+@reg 0xFF0 DEBUG_SEL verbose
+@fld 0 3 DEBUG_SEL hex
+@reg 0xFF4 DEBUG verbose
+MAP
+}
+
+# ---------------------------------------------------------------------------
+# Per-channel section: CH0 and CH1 rendered side-by-side (one column each).
+#   Both columns share the map below; offsets are RELATIVE to each channel
+#   block base (CH0 = base+0x100, CH1 = base+0x200). IRQ_EN / *_SHA show only
+#   with -v; IRQ_STA is R/W1C so it is safe to decode live in both columns.
+# ---------------------------------------------------------------------------
+dump_section_CH()
+{
+	dc_regs_table \
+		"CH0:$(( BASE_I + 0x100 ))" \
+		"CH1:$(( BASE_I + 0x200 ))" <<MAP
+@reg 0x00 CH_IRQ_EN verbose
+@fld 9 9 FRAME_CLOSE_DONE_EN onoff
+@fld 8 8 LVDS_RX_CLOSE_DONE_EN onoff
+@fld 7 7 UPDATE_DONE_EN onoff
+@fld 5 5 IN_VER_CHG_EN onoff
+@fld 4 4 IN_HOR_CHG_EN onoff
+@fld 3 3 BUF_FULL_EN onoff
+@fld 2 2 HNUM_EN onoff
+@fld 1 1 FRA_DONE_EN onoff
+@fld 0 0 CAP_DONE_EN onoff
+@reg 0x04 CH_IRQ_STA
+@fld 9 9 FRAME_CLOSE_DONE onoff
+@fld 8 8 LVDS_RX_CLOSE_DONE onoff
+@fld 7 7 UPDATE_DONE onoff
+@fld 5 5 IN_VER_CHG onoff
+@fld 4 4 IN_HOR_CHG onoff
+@fld 3 3 BUF_FULL onoff
+@fld 2 2 HNUM onoff
+@fld 1 1 FRA_DONE onoff
+@fld 0 0 CAP_DONE onoff
+@reg 0x08 CH_IRQ_CFG
+@fld 16 30 HER_INT_NUMS dec
+@reg 0x0C CH_IN_CFG
+@fld 2 2 VSYNC_POL onoff
+@fld 1 1 HREF_POL onoff
+@fld 0 0 PCLK_POL onoff
+@reg 0x10 CH_IN_HOR_SIZE
+@fld 16 30 IN_HOR dec
+@reg 0x14 CH_IN_VER_SIZE
+@fld 16 30 IN_VER dec
+@fld 0 14 CURR_VER dec
+@reg 0x20 CH_OUT_HOR_SIZE
+@fld 16 29 HOR_NUM +1
+@fld 0 13 HOR_BEG dec
+@reg 0x28 CH_OUT_VER_SIZE
+@fld 16 29 VER_NUM +1
+@fld 0 13 VER_BEG dec
+@reg 0x30 CH_OUT_FRA_NUM
+@fld 31 31 VIDEO_CTL onoff
+@fld 16 29 FRA_NUM dec
+@fld 0 13 FRA_BEG dec
+@reg 0x34 CH_CURRENT_FRAME
+@fld 0 14 CURRENT_FRAME_NUMS dec
+@reg 0x38 CH_OUT_CTL
+@fld 1 1 CAP_OFF_MODE onoff
+@fld 0 0 CAP_ON onoff
+@reg 0x3C CH_UPDATE_CTL
+@fld 0 0 UPDATE onoff
+@reg 0x40 CH_OUT_ADDR_BUF hex
+@reg 0x48 CH_READ_ADDR hex
+@reg 0x50 CH_OUT_LINE_STRIDE dec
+@reg 0x58 CH_OUT_ADDR_BUF_SHA hex verbose
+@reg 0x60 CH_OUT_LINE_STRIDE_SHA dec verbose
+MAP
+}
+
+# ---------------------------------------------------------------------------
+module_dump()
+{
+	dc_section GLOBAL 0x00000     dump_section_GLOBAL
+	dc_section CH     0x100/0x200 dump_section_CH
+}
+
+dc_main "$@"

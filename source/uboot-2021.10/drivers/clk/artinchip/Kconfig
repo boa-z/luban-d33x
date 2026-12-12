@@ -1,0 +1,78 @@
+# SPDX-License-Identifier: GPL-2.0-only
+
+menuconfig SPL_CLK_ARTINCHIP
+	bool "SPL clock support for ArtInChip SoCs"
+	depends on ARCH_ARTINCHIP && SPL
+	select SPL_CLK
+	help
+	  This enables SPL DM/DTS support for clock driver in ArtInChip platforms.
+
+if SPL_CLK_ARTINCHIP
+	config SPL_CLK_ARTINCHIP_CMU_DRIVER_V1
+		bool
+		default n
+
+	config SPL_CLK_ARTINCHIP_CMU_DRIVER_V2
+		bool
+		default n
+
+	config SPL_CLK_ARTINCHIP_V3x
+		bool
+		default n
+
+	choice
+		prompt "Select SPL clock driver"
+		default SPL_CLK_ARTINCHIP_V31
+		config SPL_CLK_ARTINCHIP_V31
+			bool "aic-cmu-v3.1"
+			depends on TARGET_D33X
+			select SPL_CLK_ARTINCHIP_CMU_DRIVER_V2
+			select SPL_CLK_ARTINCHIP_V3x
+			help
+			  SPL clock driver for aic-cmu-v3.1
+	endchoice
+endif
+
+menuconfig CLK_ARTINCHIP
+	bool "Clock support for ArtInChip SoCs"
+	depends on ARCH_ARTINCHIP
+	select CLK
+	default y
+
+if CLK_ARTINCHIP
+	config CLK_ARTINCHIP_CMU_DRIVER_V1
+		bool
+		default n
+
+	config CLK_ARTINCHIP_CMU_DRIVER_V2
+		bool
+		default n
+
+	config CLK_ARTINCHIP_V3x
+		bool
+		default n
+
+	choice
+		prompt "Select clock driver"
+		default CLK_ARTINCHIP_V31
+		config CLK_ARTINCHIP_V31
+			bool "aic-cmu-v3.1"
+			depends on TARGET_D33X
+			select CLK_ARTINCHIP_CMU_DRIVER_V2
+			select CLK_ARTINCHIP_V3x
+			help
+			  SPL clock driver for aic-cmu
+	endchoice
+
+config CLK_ARTINCHIP_V0_1
+	bool
+	default y
+	depends on ARM && CLK_ARTINCHIP_V1_0
+
+endif
+
+config CLK_ARTINCHIP_PLL_SDM
+	bool "Enable ArtInChip PLL spread spectrum"
+	depends on SPL_CLK_ARTINCHIP || CLK_ARTINCHIP
+	default y
+

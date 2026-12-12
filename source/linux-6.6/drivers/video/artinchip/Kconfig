@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: GPL-2.0
+#source "drivers/video/artinchip/jpeg/Kconfig"
+source "drivers/video/artinchip/disp/Kconfig"
+source "drivers/video/artinchip/ve/Kconfig"
+source "drivers/video/artinchip/artvg/Kconfig"

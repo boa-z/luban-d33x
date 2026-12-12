@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: GPL-2.0+
+
+menu "ArtInChip Panel Driver"
+
+config AIC_DSS_PANEL_LVDS
+	bool "ArtInChip general LVDS panel"
+	depends on AIC_DISP_DSS_LVDS
+	help
+	  ArtInChip general LVDS panel driver for the multi-port DE.
+
+config AIC_DSS_PANEL_RGB
+	bool "ArtInChip general RGB panel"
+	depends on AIC_DISP_DSS_RGB
+	help
+	  ArtInChip general RGB panel driver for the multi-port DE.
+
+config AIC_DSS_PANEL_DBI_ILI9486L
+	bool "ILI9486L DBI(8080) panel"
+	depends on AIC_DISP_DSS_DBI
+	help
+	  ILI9486L panel driven over the DBI i8080 interface.
+
+config AIC_DSS_PANEL_DBI_ST77903
+	bool "Sitronix ST77903 DBI panel"
+	depends on AIC_DISP_DSS_DBI
+	help
+	  Sitronix ST77903 panel driven over the DBI interface.
+
+config AIC_DSS_PANEL_DSI_XM91080
+	bool "XM91080 MIPI-DSI panel"
+	depends on AIC_DISP_DSS_MIPI_DSI
+	help
+	  XM-Plus XM91080 1080X1920 panel driven over the MIPI-DSI interface.
+
+config AIC_DSS_PANEL_DSI_EK79007AD
+	bool "Fitipower EK79007AD MIPI-DSI panel"
+	depends on AIC_DISP_DSS_MIPI_DSI
+	help
+	  Fitipower EK79007AD 1024X600 panel driven over the MIPI-DSI interface.
+
+endmenu

@@ -1,0 +1,742 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (C) 2025-2026 ArtInChip.
+#
+# dump_ve - decode the live state of the ArtInChip VE (Video Engine) v5.1
+#           controller via user-space devmem, using the dump_common.sh framework.
+#
+# Register map: aicdoc/ic/media/ve/v5.1/{register,ve_top_register,h264_register,
+# jpeg_register,png_register,pic_register}.rst. Address space (base +):
+#
+#   0x0000  VPU / VE TOP   256 B   clock, reset, module enable, version
+#   0x0100  PNG            256 B   inflate + PNG output
+#   0x0200  JPEG           512 B   JPEG decoder / encoder
+#   0x0400  PIC_INFO       3 KB    QOS/PRIO at 0x458, picture info at 0x600
+#   0x1000  AVC            4 KB    TOP 0x1000, ENC 0x1100, VLD 0x1200,
+#                                  ME 0x1300, MB 0x1400, IP 0x1500, TQ 0x1600,
+#                                  RC 0x1700, MC 0x1800, FILTER 0x1C00
+#
+# Covered: VPU / PNG / JPEG / PIC + frame info / the whole AVC chapter
+# (AVC TOP / ENC / VLD / ME / MB / TQ / RC / MC / FILTER / DEBUG). IP (0x1500) has no
+# registers -- aicdoc marks 0x4AC~0x5FC as reserved -- so there is no section
+# for it.
+#
+# Which block is live depends on the workload: AVC TOP, VLD, MC and FILTER are
+# written by the H.264 decoder; ME and RC belong to the H.264 encoder; MB and
+# TQ are driven by the MPEG1/2/4 software-assisted path (MB is per-macroblock
+# state, TQ is a coefficient FIFO port). A block that nobody configured reads
+# back as zeros/last-written values.
+#
+# Every AVC sub-block section is named with an "AVC_" prefix (AVC_TOP,
+# AVC_ENC, AVC_VLD, AVC_ME, AVC_MB, AVC_TQ, AVC_RC, AVC_MC, AVC_FILTER,
+# AVC_DEBUG), so
+# "dump_ve -b AVC" dumps the whole chapter in one go through the framework's
+# normal name-substring filter. A bare argument is an alias for -b, so
+# "dump_ve AVC" works as well.
+#
+SELF_DIR=$(dirname "$0")
+for _d in "$SELF_DIR" /usr/local/bin /usr/bin; do
+	[ -f "$_d/dump_common.sh" ] && { . "$_d/dump_common.sh"; break; }
+done
+
+DUMP_MODULE="VE (Video Engine) v5.1"
+DUMP_DEFAULT_BASE=0x18C00000
+DUMP_NODE="ve@"
+# CMU clock gate for this IP (aic-cmu-v3x.h: CLK_VE_REG = CMU + 0x08C8). dc_main
+# probes it first and skips the register dump when the clock is off (bus-hang
+# guard); reading a gated IP can stall the bus, so there is no override.
+DUMP_CLK_REG=0x180208C8
+DUMP_CMU_BASE=0x18020000
+
+# Picture info slots: H.264 decoder uses up to 18 (h264_nal.c MAX_FRAME_NUM),
+# the encoder uses MAX_FRAME_NUM + 1 entries.
+FRAME_INFO_BASE=0x600
+FRAME_INFO_NUM=18
+FRAME_INFO_SIZE=20
+
+# ---------------------------------------------------------------------------
+# Enum tables (keys are DECIMAL, matching the extracted field value)
+# ---------------------------------------------------------------------------
+dc_enum CODEC      "0=AVC/H.264;1=MPEG1;2=MPEG2;3=MPEG4"
+dc_enum CODEC_DIR  "0=decoder;1=encoder"
+dc_enum PNG_COLOR  "0=reserved;1=reserved;2=PNG24;3=indexed;6=PNG32"
+dc_enum PNG_FMT    "0=ARGB8888;1=ABGR8888;2=RGBA8888;3=BGRA8888;4=RGB888;5=BGR888"
+dc_enum JPG_FMT    "0=ARGB8888;1=ABGR8888;2=RGBA8888;3=BGRA8888;4=RGB888;5=BGR888;6=RGB565;7=BGR565"
+dc_enum ROT        "0=none;1=90;2=180;3=270"
+dc_enum MIRROR     "0=none;1=vertical;2=horizontal;3=vertical+horizontal"
+dc_enum SCALE      "0=none;1=1/2;2=1/4;3=1/8"
+dc_enum CHROMA_IDC "0=YUV420;1=YUV400"
+dc_enum PIC_COLOR  "0=YUV420;1=YUV422;2=YUV224;3=YUV444;4=YUV400"
+
+# ---------------------------------------------------------------------------
+# Help hook: advertise the AVC chapter prefix next to the section list
+# ---------------------------------------------------------------------------
+module_usage()
+{
+	printf '\nTip: -b AVC selects the whole AVC chapter\n'
+	printf '\t (AVC_TOP AVC_ENC AVC_VLD AVC_ME AVC_MB AVC_TQ AVC_RC AVC_MC AVC_FILTER AVC_DEBUG)\n'
+}
+
+# ---------------------------------------------------------------------------
+# Overview hook: version + one line per engine
+# ---------------------------------------------------------------------------
+module_overview()
+{
+	pr_hdr "Overview"
+
+	readl "$(regaddr "$BASE_I" 0x0FC)"
+	pr_kv "Version" "$(( (REG_INT >> 8) & 0xff )).$(( REG_INT & 0xff ))"
+
+	readl "$(regaddr "$BASE_I" 0x008)"
+	pr_kv "VE init" "$(fmt_onoff $((REG_INT & 1)))"
+
+	pr_sub "Engines"
+	readl "$(regaddr "$BASE_I" 0x010)"; a=$REG_INT
+	readl "$(regaddr "$BASE_I" 0x014)"; j=$REG_INT
+	readl "$(regaddr "$BASE_I" 0x018)"; p=$REG_INT
+
+	if [ $((a & 1)) -eq 1 ]; then stw="ON "; col=$C_OK; else stw="off"; col=$C_ERR; fi
+	printf "  ${C_KEY}%-7s${C_RST} ${col}%s${C_RST}" "AVC" "$stw"
+	if [ $((a & 1)) -eq 1 ]; then
+		readl "$(regaddr "$BASE_I" 0x1000)"; ct=$REG_INT
+		readl "$(regaddr "$BASE_I" 0x1014)"; ps=$REG_INT
+		readl "$(regaddr "$BASE_I" 0x11A0)"; st=$REG_INT
+		printf " codec=%s %s size=%dx%d status=0x%08x" \
+			"$(enum_get enum:CODEC $((ct & 7)))" \
+			"$(enum_get enum:CODEC_DIR $(( (ct >> 8) & 1 )))" \
+			$((ps & 0xfff)) $(( (ps >> 16) & 0xfff)) "$st"
+	fi
+	printf "\n"
+
+	printf "  ${C_KEY}%-7s${C_RST}" "JPEG"
+	if [ $((j & 1)) -eq 1 ]; then
+		readl "$(regaddr "$BASE_I" 0x0204)"; js=$REG_INT
+		readl "$(regaddr "$BASE_I" 0x0214)"; jsz=$REG_INT
+		printf " ${C_OK}%s${C_RST} status=0x%08x size=%dx%d" "ON " "$js" \
+			$(( (jsz >> 16) & 0xffff)) $(( jsz & 0xffff))
+	else
+		printf " ${C_ERR}%s${C_RST}" "off"
+	fi
+	printf "\n"
+
+	printf "  ${C_KEY}%-7s${C_RST}" "PNG"
+	if [ $((p & 1)) -eq 1 ]; then
+		readl "$(regaddr "$BASE_I" 0x0104)"; ns=$REG_INT
+		readl "$(regaddr "$BASE_I" 0x0114)"; nsz=$REG_INT
+		printf " ${C_OK}%s${C_RST} status=0x%08x size=%dx%d" "ON " "$ns" \
+			$((nsz & 0x1fff)) $(( (nsz >> 16) & 0x1fff))
+	else
+		printf " ${C_ERR}%s${C_RST}" "off"
+	fi
+	printf "\n"
+}
+
+# ---------------------------------------------------------------------------
+# VPU section (base + 0x000) - aicdoc calls this block "VPU 寄存器"
+# ---------------------------------------------------------------------------
+dump_section_VPU()
+{
+	b=$BASE_I
+	dc_regs "$b" <<MAP
+@reg 0x000 VE_CLK
+@fld 0 0 CLK_ENABLE onoff
+# Bit layout follows reg_ve_rst in aic-mpp avc_register_v2.h; the v5.1 doc
+# omits RST_AVC and lists RST_PIC at 7:6 instead of 9:8.
+@reg 0x004 VE_RST
+@fld 0 1 RST_AVC hex
+@fld 2 3 RST_JPG hex
+@fld 4 5 RST_PNG hex
+@fld 8 9 RST_PIC hex
+@fld 16 31 RESET_STATUS dec
+@reg 0x008 VE_INIT
+@fld 0 0 INIT onoff
+@reg 0x00C VE_IRQ
+@fld 0 0 IRQ_ENABLE onoff
+@reg 0x010 AVC_EN
+@fld 0 0 AVC_ENABLE onoff
+@reg 0x014 JPEG_EN
+@fld 0 0 JPEG_ENABLE onoff
+@reg 0x018 PNG_EN
+@fld 0 0 PNG_ENABLE onoff
+@reg 0x020 VPU_CTRL
+@fld 0 0 VE_OWNS_SRAM onoff
+@reg 0x0FC VE_VERSION
+@fld 0 7 MINOR dec
+@fld 8 15 MAJOR dec
+@fld 16 31 RESERVED hex
+MAP
+}
+
+# ---------------------------------------------------------------------------
+# PNG section (base + 0x100)
+# ---------------------------------------------------------------------------
+dump_section_PNG()
+{
+	b=$((BASE_I + 0x100))
+	dc_regs "$b" <<MAP
+@reg 0x000 INFLATE_INT hex
+@reg 0x004 INFLATE_STATUS
+# bit4 is the decode error flag; bit1 only marks an error on the current
+# inflate task (ERR_INIT_FLAG). See PNG_ERROR_STATE (0x10C) for details.
+@fld 0 0 FINISH_INIT_FLAG onoff
+@fld 1 1 ERR_INIT_FLAG onoff
+@fld 2 2 BIT_REQ_INT_FLAG onoff
+@fld 4 4 ERROR onoff
+@reg 0x008 INFLATE_START
+@fld 0 0 START onoff
+@fld 1 1 WAIT_DMA onoff
+@fld 2 2 STOP_DMA onoff
+@reg 0x00C PNG_ERROR_STATE hex
+@reg 0x010 INFLATE_CTRL
+@fld 8 10 COLOR_TYPE enum:PNG_COLOR
+@fld 11 12 BIT_DEPTH dec
+@reg 0x014 PNG_SIZE xy
+@reg 0x018 PNG_OUTPUT_STRIDE dec
+@reg 0x01C PNG_OUTPUT_FORMAT
+@fld 0 2 OUTPUT_FORMAT enum:PNG_FMT
+@fld 3 3 PALETTE_BYPASS onoff
+@fld 4 4 DEFILTER_CHECK onoff
+@fld 5 5 LINEBUF_EN onoff
+@reg 0x020 INPUT_BS_START_ADDR
+@reg 0x024 INPUT_BS_END_ADDR
+@reg 0x028 INPUT_BS_OFFSET dec
+@reg 0x02C INPUT_BS_LENGTH dec
+@reg 0x030 OUTPUT_BUF_ADDR
+@reg 0x034 OUTPUT_BUF_END_ADDR
+@reg 0x038 OUTPUT_COUNT dec
+@reg 0x03C INFLATE_CHECK hex
+@reg 0x048 DATA_VALID
+@fld 0 0 DATA_FIRST onoff
+@fld 1 1 DATA_LAST onoff
+@fld 31 31 DATA_VALID onoff
+@reg 0x060 PNG_CROP_BASE
+@reg 0x064 PNG_CROP_SIZE
+MAP
+	if [ "$RAW" = "1" ] || [ -n "$RFILTER" ]; then return; fi
+	pr_kv "  crop base (x,y)" "$(( (V_PNG_CROP_BASE >> 16) & 0x1fff )),$(( V_PNG_CROP_BASE & 0x1fff ))"
+	pr_kv "  crop size (w,h)" "$(( (V_PNG_CROP_SIZE >> 16) & 0x1fff ))x$(( V_PNG_CROP_SIZE & 0x1fff ))"
+	pr_kv "  crop enable" "$(fmt_onoff $(( V_PNG_CROP_SIZE >> 31 )))"
+}
+
+# ---------------------------------------------------------------------------
+# JPEG section (base + 0x200)
+# ---------------------------------------------------------------------------
+dump_section_JPEG()
+{
+	b=$((BASE_I + 0x200))
+	dc_regs "$b" <<MAP
+@reg 0x000 JPEG_START
+@fld 0 0 START onoff
+@reg 0x004 JPEG_STATUS
+@fld 0 0 FINISH onoff
+@fld 1 1 ERROR onoff
+@fld 2 2 BIT_REQ onoff
+@reg 0x008 JPEG_IRQ_EN
+@fld 0 0 FINISH_IRQ_EN onoff
+@fld 1 1 ERROR_IRQ_EN onoff
+@fld 2 2 BIT_REQ_IRQ_EN onoff
+@reg 0x010 JPEG_START_POS xy
+@reg 0x014 JPEG_SIZE
+@reg 0x018 JPEG_CTRL
+@fld 12 14 AC_HUFF_IDX dec
+@fld 8 10 DC_HUFF_IDX dec
+@fld 5 5 USR_HUFF_EN onoff
+@reg 0x01C JPEG_MCU_INFO
+@fld 0 1 CR_V_COUNT dec
+@fld 2 3 CR_H_COUNT dec
+@fld 4 5 CB_V_COUNT dec
+@fld 6 7 CB_H_COUNT dec
+@fld 8 9 Y_V_COUNT dec
+@fld 10 11 Y_H_COUNT dec
+@fld 12 14 COMP_NUM dec
+@fld 16 19 BLK_NUM dec
+@reg 0x020 JPEG_HANDLE_NUM
+@fld 0 1 REQ_MCU_NUM +1
+@fld 2 4 BUF_NUM dec
+@fld 16 31 SLICE_NUM dec
+@reg 0x04C JPEG_ROTMIR
+@fld 0 1 ROTATE enum:ROT
+@fld 2 3 MIRROR enum:MIRROR
+@fld 4 4 ROTMIR_EN onoff
+@reg 0x050 JPEG_SCALE
+@fld 0 1 V_SCALE enum:SCALE
+@fld 2 3 H_SCALE enum:SCALE
+@fld 4 4 SCALE_EN onoff
+@reg 0x054 JPEG_RGB_EN
+@fld 0 0 RGB_OUT_EN onoff
+@fld 1 3 RGB_FORMAT enum:JPG_FMT
+@fld 8 15 ALPHA dec
+@reg 0x06C JPEG_CYCLES dec
+@reg 0x190 JPEG_BUSY
+@reg 0x194 JPEG_REQ
+@reg 0x198 JPEG_STREAM_END_ADDR
+@reg 0x19C JPEG_STREAM_START_ADDR
+@reg 0x1B0 JPEG_CUR_POS
+MAP
+	if [ "$RAW" = "1" ] || [ -n "$RFILTER" ]; then return; fi
+	pr_kv "  decoded size (w,h)" "$(( (V_JPEG_SIZE >> 16) & 0xffff ))x$(( V_JPEG_SIZE & 0xffff ))"
+}
+
+# ---------------------------------------------------------------------------
+# Picture info: QOS/PRIO + frame buffer slots
+# ---------------------------------------------------------------------------
+dump_section_PIC()
+{
+	b=$((BASE_I + 0x400))
+
+	dc_regs "$b" <<MAP
+@reg 0x058 RD_PRIO_L
+@reg 0x05C RD_PRIO_H
+@reg 0x060 WR_PRIO_L
+@reg 0x064 WR_PRIO_H
+@reg 0x070 RD_QOS_L
+@reg 0x074 RD_QOS_H
+@reg 0x078 WR_QOS_L
+@reg 0x07C WR_QOS_H
+MAP
+
+	if [ "$RAW" = "1" ]; then
+		n=0
+		while [ "$n" -lt "$FRAME_INFO_NUM" ]; do
+			fb=$((BASE_I + FRAME_INFO_BASE + FRAME_INFO_SIZE * n))
+			dc_regs "$fb" <<MAP
+@reg 0x00 PICTURE_FORMAT
+@reg 0x04 PICTURE_SIZE
+@reg 0x08 PICTURE_LUMA_ADDR
+@reg 0x0C PICTURE_CB_ADDR
+@reg 0x10 PICTURE_CR_ADDR
+MAP
+			n=$((n + 1))
+		done
+		return
+	fi
+
+	pr_sub "Picture info slots (base + 0x600 + n*0x14)"
+	n=0; used=0
+	while [ "$n" -lt "$FRAME_INFO_NUM" ]; do
+		fb=$((BASE_I + FRAME_INFO_BASE + FRAME_INFO_SIZE * n))
+		readl "$(regaddr "$fb" 0x00)"; ffmt=$REG_INT
+		readl "$(regaddr "$fb" 0x04)"; fsz=$REG_INT
+		w=$(( (fsz >> 16) & 0xffff ))
+		h=$(( fsz & 0xffff ))
+		if [ "$w" -eq 0 ] || [ "$h" -eq 0 ]; then
+			n=$((n + 1))
+			continue
+		fi
+		readl "$(regaddr "$fb" 0x08)"; yaddr=$REG_INT
+		readl "$(regaddr "$fb" 0x0c)"; cbaddr=$REG_INT
+		readl "$(regaddr "$fb" 0x10)"; craddr=$REG_INT
+		printf "  ${C_KEY}%-4s${C_RST} %4dx%-4d fmt=%-8s stride=%-5d uv=%-9s Y=0x%08x Cb=0x%08x Cr=0x%08x\n" \
+			"[$n]" "$w" "$h" "$(enum_get enum:PIC_COLOR $(( (ffmt >> 17) & 7 )))" \
+			$(( ffmt & 0xffff )) \
+			"$([ $(( (ffmt >> 16) & 1 )) -eq 1 ] && echo interleave || echo separate)" \
+			"$yaddr" "$cbaddr" "$craddr"
+		used=$((used + 1))
+		n=$((n + 1))
+	done
+	pr_kv "  used slots" "$used / $FRAME_INFO_NUM"
+}
+
+# ---------------------------------------------------------------------------
+# AVC TOP section (base + 0x1000)
+# ---------------------------------------------------------------------------
+dump_section_AVC_TOP()
+{
+	b=$((BASE_I + 0x1000))
+	dc_regs "$b" <<MAP
+@reg 0x000 GLB_CODEC_TYPE
+@fld 0 2 CODEC_STD enum:CODEC
+@fld 8 8 CODEC_DIR enum:CODEC_DIR
+@reg 0x004 GLB_INT
+@fld 0 0 FINISH_IRQ_EN onoff
+@fld 1 1 ERROR_IRQ_EN onoff
+@fld 2 2 DATA_REQ_IRQ_EN onoff
+@reg 0x008 VE_INT_STATUS
+@fld 0 0 FINISH_FLAG onoff
+@fld 1 1 CODE_ERR_FLAG onoff
+@fld 2 2 DATA_REQ_FLAG onoff
+@reg 0x00C GLB_CUR_FRAME_IDX
+@fld 0 4 CUR_FRAME_IDX dec
+@reg 0x010 GLB_CTRL
+@fld 0 0 PIC_INIT onoff
+@fld 1 1 SLICE_START onoff
+@reg 0x014 GLB_PIC_SIZE xy
+@reg 0x018 GLB_PIC_MB_SIZE
+@fld 8 15 PIC_MBX_MINUS1 dec
+@fld 0 7 PIC_MBY_MINUS1 dec
+@reg 0x020 AVC_SPS
+@fld 0 7 PIC_HEIGHT_IN_MAP_UNITS dec
+@fld 8 15 PIC_WIDTH_IN_MBS dec
+@fld 18 18 FRAME_MBS_ONLY onoff
+@fld 19 19 UV_INTERLEAVE onoff
+@fld 20 20 UV_ALTER onoff
+@fld 21 22 CHROMA_FORMAT dec
+@reg 0x024 AVC_PPS
+@fld 5 5 CABAC onoff
+@fld 4 4 WEIGHTED_PRED onoff
+@fld 2 3 WEIGHTED_BIPRED dec
+@reg 0x028 AVC_SLICE_TYPE
+@fld 8 11 SLICE_TYPE dec
+@fld 12 12 NAL_REF onoff
+@fld 1 1 FIELD_PIC onoff
+@fld 0 0 BOTTOM_FIELD onoff
+@reg 0x02C AVC_FST_MB_ADDR
+@fld 0 7 FIRST_MB_Y dec
+@fld 16 23 FIRST_MB_X dec
+@reg 0x038 AVC_DBLK_CFG
+@fld 0 3 BETA_OFFSET_DIV2 dec
+@fld 4 7 ALPHA_OFFSET_DIV2 dec
+@fld 8 9 DISABLE_DBLK_IDC dec
+@reg 0x044 AVC_SLICE_QP
+@fld 0 5 SLICE_QP_Y dec
+@fld 8 13 CB_QP_OFFSET dec
+@fld 16 21 CR_QP_OFFSET dec
+@reg 0x070 PP_CTRL
+@fld 0 0 ROTMIR_EN onoff
+@fld 4 5 ROTATE enum:ROT
+@fld 6 7 MIRROR enum:MIRROR
+@fld 8 9 ENDIAN dec
+@fld 10 10 UV_INTERLEAVE onoff
+@fld 11 11 UV_ALTER onoff
+@reg 0x074 PP_FRAME_IDX dec
+@reg 0x0C0 CACHE_CTRL
+@fld 0 1 CMD_MODE dec
+@fld 4 4 REFRESH_STATUS onoff
+@fld 5 5 CMD_VALID onoff
+@reg 0x0C4 CACHE_SIZE hex
+@reg 0x0C8 CACHE_BUF_SIZE hex
+@reg 0x0CC CACHE_CONFIG
+@fld 0 0 BYPASS onoff
+@fld 1 1 DUAL_MODE onoff
+@fld 2 2 CBCR_INTER onoff
+@fld 4 5 PAGE_MERGE dec
+@fld 16 20 FRAME_IDX0 dec
+@fld 24 28 FRAME_IDX1 dec
+MAP
+}
+
+# ---------------------------------------------------------------------------
+# AVC_DEBUG section (base + 0x1A0) - aicdoc "Debug 寄存器" chapter
+# ---------------------------------------------------------------------------
+dump_section_AVC_DEBUG()
+{
+	b=$((BASE_I + 0x11A0))
+	dc_regs "$b" <<MAP
+@reg 0x000 AVC_STATUS
+@fld 28 31 VLD_ERR_CASE dec
+@fld 26 26 AVC_ERR dec
+@fld 25 25 MISSING_DATA dec
+@fld 24 24 VLD_ERR dec
+@fld 22 22 DBLK_WAIT dec
+@fld 21 21 DBLK_BUSY dec
+@fld 20 20 REC_BUSY dec
+@fld 19 19 MC_INTP_BUSY dec
+@fld 18 18 MC_DMA_BUSY dec
+@fld 17 17 INTRAP_BUSY dec
+@fld 16 16 MVP_BUSY dec
+@fld 15 15 INTRAM_BUSY dec
+@fld 14 14 TQ_BUSY dec
+@fld 13 13 VLD_BUSY dec
+@fld 12 12 VLD_RDMA_BUSY dec
+@fld 0 10 AVC_CTRL_STATE dec
+@reg 0x004 MPEG2_STATUS hex
+@reg 0x008 MPEG4_STATUS hex
+@reg 0x00C CQ_STATUS hex
+@reg 0x040 CYCLES dec
+MAP
+}
+
+# ---------------------------------------------------------------------------
+# FILTER / decoder output section (base + 0x1C00)
+# ---------------------------------------------------------------------------
+dump_section_FILTER()
+{
+	b=$((BASE_I + 0x1C00))
+	dc_regs "$b" <<MAP
+@reg 0x010 AVC_PIC_TYPE_REG
+@fld 0 0 Bottom_field_flag onoff
+@fld 1 1 Field onoff
+@fld 2 2 Mbaff onoff
+@fld 7 9 CODEC_STD enum:CODEC
+@fld 10 10 CODEC_TYPE enum:CODEC_DIR
+@reg 0x014 AVC_PIC_SIZE_REG
+@fld 16 27 Pic_xsize dec
+@fld 0 11 Pic_ysize dec
+@reg 0x040 AVC_DBLK_EN_REG
+@fld 0 0 Dblk_enable onoff
+@reg 0x044 AVC_DBLK_Y_BUF_REG
+@reg 0x048 AVC_DBLK_C_BUF_REG
+@reg 0x04C AVC_DEC_CONFIG_REG
+@fld 0 1 Endian dec
+@fld 2 2 uv_interleave onoff
+@fld 3 3 uv_alternative onoff
+@fld 4 5 dec_chroma_idc enum:CHROMA_IDC
+@fld 6 6 dec_luma_only onoff
+@fld 8 8 dec_wr_en onoff
+@reg 0x050 AVC_DEC_FRAME_IDX_REG dec
+MAP
+	if [ "$RAW" = "1" ] || [ -n "$RFILTER" ]; then return; fi
+	pr_kv "  decoded size (w,h)" "$(( (V_AVC_PIC_SIZE_REG >> 16) & 0xfff ))x$(( V_AVC_PIC_SIZE_REG & 0xfff ))"
+}
+
+# ---------------------------------------------------------------------------
+# ENC section (base + 0x1100)
+# ---------------------------------------------------------------------------
+dump_section_ENC()
+{
+	b=$((BASE_I + 0x1100))
+	dc_regs "$b" <<MAP
+@reg 0x000 ENC_CTRL
+@fld 0 0 IMD_EN onoff
+@fld 1 1 CIMD_EN onoff
+@fld 2 2 UV_ALTER onoff
+@fld 3 3 UV_INTERLEAVE onoff
+@reg 0x004 ENC_FRM_IDX
+@fld 0 4 SRC_FRAME_IDX dec
+@fld 8 12 REF_FRAME_IDX dec
+@reg 0x008 ENC_SLICE_HEADER hex
+@reg 0x00C ENC_VLE_BUF_START
+@reg 0x010 ENC_VLE_BUF_END
+@reg 0x014 ENC_VLE_BUF_SIZE dec
+@reg 0x018 ENC_IMD_THR hex
+@reg 0x01C ENC_INTRA_WEIGHT
+@fld 0 19 INTRA_WEIGHT dec
+@reg 0x034 ENC_INTRA_REFRESH
+@fld 24 31 INTRA_REFRESH_MBY dec
+@fld 16 23 INTRA_REFRESH_MBX dec
+@fld 1 1 REFRESH_MODE onoff
+@fld 0 0 INTRA_REFRESH_EN onoff
+MAP
+}
+
+# ---------------------------------------------------------------------------
+# VLD section (base + 0x1200)
+# ---------------------------------------------------------------------------
+dump_section_VLD()
+{
+	b=$((BASE_I + 0x1200))
+	dc_regs "$b" <<MAP
+@reg 0x000 VLD_CTRL
+@fld 0 0 EPTB_BYPASS onoff
+@fld 1 1 STARTCODE_DETECT onoff
+@reg 0x004 VLD_DATA_START_ADDR
+@reg 0x008 VLD_DATA_START_ADDR_EXT hex
+@reg 0x00C VLD_DATA_END_ADDR
+@reg 0x010 VLD_DATA_END_ADDR_EXT hex
+@reg 0x014 VLD_BIT_OFFSET dec
+@reg 0x018 VLD_DATA_LEN dec
+@reg 0x01C AVC_DATA_VALID
+@fld 0 0 DATA_FIRST onoff
+@fld 1 1 DATA_LAST onoff
+@fld 31 31 DATA_VALID onoff
+@reg 0x030 AVC_CABAC_CFG
+@fld 0 1 CABAC_INIT_IDC dec
+MAP
+	if [ "$RAW" = "1" ] || [ -n "$RFILTER" ]; then return; fi
+	pr_kv "  start addr (40b)" "$(fmt_addr40 "$V_VLD_DATA_START_ADDR_EXT" "$V_VLD_DATA_START_ADDR")"
+	pr_kv "  end addr   (40b)" "$(fmt_addr40 "$V_VLD_DATA_END_ADDR_EXT" "$V_VLD_DATA_END_ADDR")"
+}
+
+# ---------------------------------------------------------------------------
+# ME section (base + 0x1300) - motion estimation, driven by the H.264 encoder
+# ---------------------------------------------------------------------------
+dump_section_ME()
+{
+	b=$((BASE_I + 0x1300))
+	dc_regs "$b" <<MAP
+@reg 0x000 ME_CTRL
+@fld 6 6 LAMBDA_EN onoff
+@fld 5 5 UMC_FLAG onoff
+@fld 4 4 CIME_DISABLE onoff
+@fld 2 2 RIME_SEARCH_RANGE dec
+@fld 0 1 CIME_SEARCH_RANGE dec
+@reg 0x004 ME_PWEIGHT
+@fld 20 29 FME_PWEIGHT dec
+@fld 10 19 RIME_PWEIGHT dec
+@fld 0 9 CIME_PWEIGHT dec
+@reg 0x008 ME_ZWEIGHT
+@fld 20 29 FME_ZWEIGHT dec
+@fld 10 19 RIME_ZWEIGHT dec
+@fld 0 9 CIME_ZWEIGHT dec
+@reg 0x00C ME_SKIP
+@fld 16 31 SKIP_WEIGHT dec
+@fld 0 15 SKIP_THRESHOLD dec
+@reg 0x010 ME_P16x8_WEIGHT
+@fld 0 15 P16x8_WEIGHT dec
+@reg 0x014 ME_P8x16_WEIGHT
+@fld 0 15 P8x16_WEIGHT dec
+@reg 0x018 ME_P8x8_WEIGHT
+@fld 0 15 P8x8_WEIGHT dec
+@reg 0x028 ME_PMV_EN
+@fld 4 4 SKIP_EN onoff
+@fld 2 2 FME_PMV_EN onoff
+@fld 1 1 RIME_PMV_EN onoff
+@fld 0 0 CIME_PMV_EN onoff
+@reg 0x030 ME_REF_ADDR
+@reg 0x038 ME_BLOCK_EN
+@fld 3 3 P8x8_EN onoff
+@fld 2 2 P8x16_EN onoff
+@fld 1 1 P16x8_EN onoff
+@fld 0 0 P16x16_EN onoff
+MAP
+}
+
+# ---------------------------------------------------------------------------
+# MB section (base + 0x1400) - per-macroblock state, mostly MPEG1/2/4 decode
+# ---------------------------------------------------------------------------
+dump_section_MB()
+{
+	b=$((BASE_I + 0x1400))
+	dc_regs "$b" <<MAP
+@reg 0x000 MB_ADDR
+@fld 16 22 MB_X dec
+@fld 0 6 MB_Y dec
+@reg 0x004 MB_BWD_REF_IDX
+@fld 25 29 BWD_IDX_BLK3 dec
+@fld 17 21 BWD_IDX_BLK2 dec
+@fld 9 13 BWD_IDX_BLK1 dec
+@fld 1 5 BWD_IDX_BLK0 dec
+@reg 0x008 MB_FWD_REF_IDX
+@fld 25 29 FWD_IDX_BLK3 dec
+@fld 17 21 FWD_IDX_BLK2 dec
+@fld 9 13 FWD_IDX_BLK1 dec
+@fld 1 5 FWD_IDX_BLK0 dec
+@reg 0x00C MB_PRED_SIZE
+@fld 12 14 PRED_SIZE_BLK3 dec
+@fld 8 10 PRED_SIZE_BLK2 dec
+@fld 4 6 PRED_SIZE_BLK1 dec
+@fld 0 2 PRED_SIZE_BLK0 dec
+@reg 0x010 MB_PRED_MODE
+@fld 12 13 PRED_MODE_BLK3 dec
+@fld 8 9 PRED_MODE_BLK2 dec
+@fld 4 5 PRED_MODE_BLK1 dec
+@fld 0 1 PRED_MODE_BLK0 dec
+@reg 0x020 MB_FWD_MV0
+@fld 16 31 MV_X dec
+@fld 0 15 MV_Y dec
+@reg 0x024 MB_FWD_MV1
+@fld 16 31 MV_X dec
+@fld 0 15 MV_Y dec
+@reg 0x028 MB_FWD_MV2
+@fld 16 31 MV_X dec
+@fld 0 15 MV_Y dec
+@reg 0x02C MB_FWD_MV3
+@fld 16 31 MV_X dec
+@fld 0 15 MV_Y dec
+@reg 0x030 MB_BWD_MV0
+@fld 16 31 MV_X dec
+@fld 0 15 MV_Y dec
+@reg 0x034 MB_BWD_MV1
+@fld 16 31 MV_X dec
+@fld 0 15 MV_Y dec
+@reg 0x038 MB_BWD_MV2
+@fld 16 31 MV_X dec
+@fld 0 15 MV_Y dec
+@reg 0x03C MB_BWD_MV3
+@fld 16 31 MV_X dec
+@fld 0 15 MV_Y dec
+@reg 0x044 MB_TYPE
+@fld 15 15 MPEG_GMC onoff
+@fld 14 14 MPEG_SKIP onoff
+@fld 13 13 MPEG_INTRA onoff
+@fld 12 12 MB_FIELD_MC_FLAG onoff
+@fld 11 11 DCT_TYPE onoff
+@fld 0 5 MB_CBP hex
+@reg 0x048 MB_QUANT_PARAM
+@fld 8 8 QUANT_SCALE_TYPE onoff
+@fld 0 4 QUANT_SCALE_CODE dec
+@reg 0x0A0 MB_CFG
+@fld 31 31 REQUEST onoff
+@fld 0 27 BYTE_LEN dec
+@reg 0x0A4 MB_CFG_BASE_ADDR
+@reg 0x0A8 MB_CFG_BASE_ADDR_EXT hex
+MAP
+}
+
+# ---------------------------------------------------------------------------
+# TQ section (base + 0x1600) - residual coefficient FIFO port
+# ---------------------------------------------------------------------------
+dump_section_TQ()
+{
+	b=$((BASE_I + 0x1600))
+	dc_regs "$b" <<MAP
+@reg 0x000 TQ_COEFF
+@fld 31 31 TQ_COEFF_BUF_ACCESS onoff
+@fld 30 30 TQ_COEFF_BUF_WR onoff
+@fld 16 24 TQ_COEFF_BUF_ADDR dec
+@fld 0 15 TQ_COEFF_BUF_DATA hex
+MAP
+}
+
+# ---------------------------------------------------------------------------
+# RC section (base + 0x1700) - rate control, driven by the H.264 encoder
+# ---------------------------------------------------------------------------
+dump_section_RC()
+{
+	b=$((BASE_I + 0x1700))
+	dc_regs "$b" <<MAP
+@reg 0x000 RC_EN dec
+@reg 0x004 RC_FRAME_RES_MAD dec
+@reg 0x008 RC_MB_LINE_MAD_ADDR
+@reg 0x00C RC_MB_LINE_MAD_ADDR_H hex
+@reg 0x010 RC_MB_LINE_BITS_THRES_ADDR
+@reg 0x014 RC_MB_LINE_BITS_THRES_ADDR_H hex
+@reg 0x018 RC_FRAME_MAD_SUM dec
+@reg 0x01C RC_MB_MAD_PARAM0 hex
+@reg 0x020 RC_MB_MAD_PARAM1 hex
+@reg 0x024 RC_MB_MAD_PARAM2 hex
+@reg 0x028 RC_QP_RANGE
+@fld 0 5 QP_MIN dec
+@fld 8 13 QP_MAX dec
+MAP
+}
+
+# ---------------------------------------------------------------------------
+# MC section (base + 0x1800) - inter prediction, used by the H.264 decoder
+# ---------------------------------------------------------------------------
+dump_section_MC()
+{
+	b=$((BASE_I + 0x1800))
+	dc_regs "$b" <<MAP
+@reg 0x048 AVC_INTERP_DMA_MODE
+@fld 0 0 MODE dec
+@reg 0x080 AVC_INTERP_WP_ENABLE
+@fld 1 1 WEIGHTED_EN onoff
+@fld 0 0 IMPLICIT_EN onoff
+@reg 0x084 AVC_INTERP_WP_LOGWD
+@fld 3 5 LOGWD_C dec
+@fld 0 2 LOGWD_Y dec
+MAP
+}
+
+# ---------------------------------------------------------------------------
+module_dump()
+{
+	dc_section VPU        0x00000 dump_section_VPU
+	dc_section PNG        0x00100 dump_section_PNG
+	dc_section JPEG       0x00200 dump_section_JPEG
+	dc_section PIC        0x00400 dump_section_PIC
+	# The AVC sub-blocks carry an "AVC_" prefix so "-b AVC" selects the whole
+	# chapter with the framework's plain (case-insensitive) name substring
+	# match, no special group handling needed.
+	dc_section AVC_TOP    0x01000 dump_section_AVC_TOP
+	dc_section AVC_ENC    0x01100 dump_section_ENC
+	dc_section AVC_VLD    0x01200 dump_section_VLD
+	dc_section AVC_ME     0x01300 dump_section_ME
+	dc_section AVC_MB     0x01400 dump_section_MB
+	dc_section AVC_TQ     0x01600 dump_section_TQ
+	dc_section AVC_RC     0x01700 dump_section_RC
+	dc_section AVC_MC     0x01800 dump_section_MC
+	dc_section AVC_FILTER 0x01C00 dump_section_FILTER
+	dc_section AVC_DEBUG  0x011A0 dump_section_AVC_DEBUG
+	# IP (0x01500) has no registers: aicdoc marks 0x4AC~0x5FC reserved.
+}
+
+# A bare (non-option) argument is an alias for -b, so "dump_ve AVC" works
+# without relying on newer dump_common.sh framework support.
+case "${1:-}" in
+''|-*) ;;
+*) set -- -b "$@" ;;
+esac
+
+dc_main "$@"

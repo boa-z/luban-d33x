@@ -1,0 +1,102 @@
+{
+	"dram": {
+		// DDR init parameters
+		"ddr3": {
+			"type": "0x00000003",
+			"memsize": "0x10000000",
+			"freq": "936000000",
+			"zq": "0x0909050F",
+			"odt": "0x00000013",
+			"para1": "0x000030EA",
+			"para2": "0x02000000",
+			"mr0": "0x00001C70",
+			"mr1": "0x00000040",
+			"mr2": "0x00000018",
+			"mr3": "0x00000000",
+			"mr4": "0x00000000",
+			"mr5": "0x00000400",
+			"mr6": "0x00000848",
+			"tpr0": "0x0048A192",
+			"tpr1": "0x01B1A94B",
+			"tpr2": "0x00061043",
+			"tpr3": "0x78787896",
+			"tpr4": "0x00000000",
+			"tpr5": "0x00000000",
+			"tpr6": "0x00000000",
+			"tpr7": "0x00000000",
+			"tpr8": "0x00000000",
+			"tpr9": "0x00000000",
+			"tpr10": "0x00000000",
+			"tpr11": "0x00000303",
+			"tpr12": "0x0a0a0000",
+			"tpr13": "0x0100F000",
+			"tpr14": "0x00000000",
+			"tpr15": "0x00000000",
+			"tpr16": "0x00000000",
+			"tpr17": "0x00000000",
+			"tpr18": "0x00000000"
+		},
+	},
+	"system": {
+		"upgmode": {
+			// Set PIN to enter BROM's upgrading mode
+			// If set upgmode_pin_cfg_reg to "0", disable bootpin detect in PBP
+			"upgmode_pin_cfg_reg": "0x01700090", // PINMUX REG, PR4
+			"upgmode_pin_cfg_val": "0x10321", // PINMUX VAL
+			"upgmode_pin_input_reg": "0x01700000", // INPUT VAL REG
+			"upgmode_pin_input_msk": "0x10", // Bit MSK
+			"upgmode_pin_input_val": "0x0", // Bit VAL
+			"upgmode_pin_pullup_dly": "500", // us
+		},
+		"uart": { // PBP's uart setting, remove uart setting to disable log in PBP
+			"main": {
+				//"uart_id": "0x18712000", // UART2 for log output
+				//"uart_tx_pin_cfg_reg": "0x10700098", // PA6
+				//"uart_tx_pin_cfg_val": "0x33B",
+				//"uart_rx_pin_cfg_reg": "0x1070009C", // PA7
+				//"uart_rx_pin_cfg_val": "0x33B",
+
+				"uart_id": "0x08710000", // R_UART0 for log output
+				"uart_tx_pin_cfg_reg": "0x01700090", // PR4
+				"uart_tx_pin_cfg_val": "0x33B",
+				"uart_rx_pin_cfg_reg": "0x01700094", // PF5
+				"uart_rx_pin_cfg_val": "0x33B",
+			},
+		},
+		"jtag": {
+			"jtag_only": "0", // 1: Boot code stop in PBP after DDR init and jtag init
+			"main": {
+				"jtag_id": "0",
+				"jtag_do_pin_cfg_reg": "0x0170008C", // PR3
+				"jtag_do_pin_cfg_val": "0x333",
+				"jtag_di_pin_cfg_reg": "0x01700088", // PR2
+				"jtag_di_pin_cfg_val": "0x333",
+				"jtag_ms_pin_cfg_reg": "0x01700084", // PR1
+				"jtag_ms_pin_cfg_val": "0x333",
+				"jtag_ck_pin_cfg_reg": "0x01700080", // PR0
+				"jtag_ck_pin_cfg_val": "0x333",
+
+				// "jtag_id": "1",
+				// "jtag_do_pin_cfg_reg": "0x1070028C", // PC3
+				// "jtag_do_pin_cfg_val": "0x33F",
+				// "jtag_di_pin_cfg_reg": "0x10700284", // PC1
+				// "jtag_di_pin_cfg_val": "0x33F",
+				// "jtag_ms_pin_cfg_reg": "0x10700280", // PC0
+				// "jtag_ms_pin_cfg_val": "0x33F",
+				// "jtag_ck_pin_cfg_reg": "0x10700294", // PC5
+				// "jtag_ck_pin_cfg_val": "0x33F",
+			},
+		},
+		"regcfg": {
+			"count": "1",
+			"regs": [
+				// AXI1 Clock
+				{
+					"reg": "0x18020104",
+					"val": "0x00030002",
+					"dly": "0"		// dleay(us)
+				},
+			]
+		}
+	}
+}

@@ -1,0 +1,252 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (C) 2025-2026 ArtInChip.
+#
+# dump_dsi_rx - decode the live state of the ArtInChip MIPI DSI Receiver
+#               (DSI-RX) via user-space devmem, using the dump_common.sh framework.
+#
+SELF_DIR=$(dirname "$0")
+for _d in "$SELF_DIR" /usr/local/bin /usr/bin; do
+	[ -f "$_d/dump_common.sh" ] && { . "$_d/dump_common.sh"; break; }
+done
+
+DUMP_MODULE="DSI RX (MIPI DSI Receiver) v1.0"
+DUMP_DEFAULT_BASE=0x18822000
+DUMP_NODE="dsi_rx0@"
+# CMU clock gate for this IP (module.csv: MIPI_DSI_RX row CLK_REG + CMU row Base).
+# dc_main probes it first and skips the register dump when the clock is off
+# (bus-hang guard); reading a gated IP can stall the bus, so there is no override.
+DUMP_CLK_REG=0x180208B0
+DUMP_CMU_BASE=0x18020000
+
+# ---------------------------------------------------------------------------
+# Enum tables (keys are DECIMAL, matching the extracted field value)
+# ---------------------------------------------------------------------------
+dc_enum LANES   "0=1 data lane;1=2 data lanes;2=3 data lanes;3=4 data lanes"
+dc_enum VDIMODE "0=Pulse Mode;1=Event Mode"
+dc_enum VCI     "0=VC0;1=VC1;2=VC2;3=VC3"
+# CDI_DCS_STORAGE_TYPE (spec 0x020 bits[19:16]); other values reserved.
+dc_enum CDIDCS  "0=RGB565;1=RGB666;2=RGB666LS;3=RGB888;6=YUV422 8bit;9=YUV420 8bit"
+# WB_VU_MODE (spec 0x500 bit4): NV12/NV16 vs NV21/NV61.
+dc_enum WBVU    "0=NV12/NV16;1=NV21/NV61"
+dc_enum WBEND   "0=end after write;1=wait AXI RESP"
+
+# ---------------------------------------------------------------------------
+# Overview hook: compact one-glance state (uses only safe "R" reads)
+# ---------------------------------------------------------------------------
+module_overview()
+{
+	pr_hdr "Overview"
+
+	readl "$(regaddr "$BASE_I" 0x000)"; dctl=$REG_INT
+	readl "$(regaddr "$BASE_I" 0x004)"; vcfg=$REG_INT
+	readl "$(regaddr "$BASE_I" 0x120)"; pclk=$REG_INT
+	readl "$(regaddr "$BASE_I" 0x124)"; pdata=$REG_INT
+	readl "$(regaddr "$BASE_I" 0x084)"; fifo=$REG_INT
+	readl "$(regaddr "$BASE_I" 0x500)"; wbctl=$REG_INT
+	readl "$(regaddr "$BASE_I" 0x538)"; wbfra=$REG_INT
+
+	pwr=$(( (dctl >> 4) & 1 ))
+	lanenum=$(( ((dctl >> 16) & 3) + 1 ))
+	eotp=$(( (dctl >> 26) & 1 ))
+	mode=$(( vcfg & 1 ))
+	vcv=$(( (vcfg >> 4) & 3 ))
+	if [ "$pwr" -eq 1 ]; then col=$C_OK; else col=$C_ERR; fi
+	printf "  ${C_KEY}%-10s${C_RST} ${col}%s${C_RST} lanes=%d  HSRX_EOTP=%s\n" \
+		"PHY" "$(fmt_onoff "$pwr")" "$lanenum" "$(fmt_onoff "$eotp")"
+
+	clk_stop=$(( pclk & 1 ))
+	dstop=$(( pdata & 0xf ))
+	hs_act=$(( (pclk >> 2) & 1 ))
+	printf "  ${C_KEY}%-10s${C_RST} clk_stop=%s  data lanes STOP=0x%X (D3..D0)  CLK_HS_active=%s\n" \
+		"lane state" "$(fmt_onoff "$clk_stop")" "$dstop" "$(fmt_onoff "$hs_act")"
+
+	printf "  ${C_KEY}%-10s${C_RST} mode=%s  VC=VC%d\n" \
+		"VDI" "$(enum_get enum:VDIMODE "$mode")" "$vcv"
+
+	if [ $((wbctl & 1)) -eq 1 ]; then wbc=$C_OK; else wbc=$C_ERR; fi
+	printf "  ${C_KEY}%-10s${C_RST} ${wbc}%s${C_RST} current_frame=%d\n" \
+		"Write-back" "$(fmt_onoff "$((wbctl & 1))")" "$((wbfra & 0x7fff))"
+
+	printf "  ${C_KEY}%-10s${C_RST} FIFO_STATUS=0x%03X (empty/full bits)\n" \
+		"FIFO" "$((fifo & 0xfff))"
+}
+
+# ---------------------------------------------------------------------------
+# DEV section: device / VDI configuration (base + 0x000)
+# ---------------------------------------------------------------------------
+dump_section_DEV()
+{
+	dc_regs "$BASE_I" <<MAP
+@reg 0x000 DSI_DEV_CTRL
+@fld 26 26 HSRX_EOTP_EN onoff
+@fld 25 25 LPTX_EOTP_EN onoff
+@fld 24 24 LPRX_EOTP_EN onoff
+@fld 16 17 LANES_NUM enum:LANES
+@fld 5 5 PHY_RST onoff
+@fld 4 4 PHY_POWER_ON onoff
+@fld 0 0 SOFT_RST onoff
+@reg 0x004 VDI_CFG
+@fld 4 5 VDI_VALID_VC enum:VCI
+@fld 0 0 VDI_MODE enum:VDIMODE
+@reg 0x008 VDI_TX_DELAY
+@fld 24 24 VDI_FIFO_HS_BYPASS onoff
+@fld 0 15 VDI_TX_DELAY dec
+@reg 0xFFC DSI_DEV_VERSION
+@fld 0 15 MINOR dec
+@fld 16 31 MAJOR dec
+MAP
+}
+
+# ---------------------------------------------------------------------------
+# CDI section: command-display interface configuration (base + 0x020)
+#   NOTE: LPTX_DATA(0x050,W) / LPRX_DATA(0x054,FIFO pop) / LP_IRQ_ST(0x05C,RC)
+#         are excluded (read side-effects, rule R1b) -- see header.
+# ---------------------------------------------------------------------------
+dump_section_CDI()
+{
+	dc_regs "$BASE_I" <<MAP
+@reg 0x020 CDI_CFG
+@fld 16 19 CDI_DCS_STORAGE_TYPE enum:CDIDCS
+@fld 3 3 CDI_VALID_VC3 onoff
+@fld 2 2 CDI_VALID_VC2 onoff
+@fld 1 1 CDI_VALID_VC1 onoff
+@fld 0 0 CDI_VALID_VC0 onoff
+@reg 0x024 CDI_CLK_CFG
+@fld 0 7 TX_ESC_CLK_DIV dec
+@reg 0x028 CDI_RDY_TO_CNT dec
+@reg 0x02C CDI_RESP_TO_CNT
+@reg 0x058 CDI_LP_IRQ_EN
+@fld 5 5 LPRX_PACKET_VALID_EN onoff
+@fld 4 4 LPTX_PACKET_RDY_EN onoff
+@fld 3 3 LPRX_FIFO_FULL_EN onoff
+@fld 2 2 LPRX_FIFO_NOT_EMPTY_EN onoff
+@fld 1 1 LPTX_FIFO_FULL_EN onoff
+@fld 0 0 LPTX_FIFO_EMPTY_EN onoff
+MAP
+}
+
+# ---------------------------------------------------------------------------
+# STATUS section: live PHY / FIFO state, all type "R" (safe to read)
+# ---------------------------------------------------------------------------
+dump_section_STATUS()
+{
+	dc_regs "$BASE_I" <<MAP
+@reg 0x084 FIFO_STATUS
+@fld 11 11 CDI_PIX_FIFO_EMPTY onoff
+@fld 10 10 CDI_PIX_FIFO_FULL onoff
+@fld 9 9 VDI_CTRL_FIFO_EMPTY onoff
+@fld 8 8 VDI_CTRL_FIFO_FULL onoff
+@fld 5 5 CDI_PLD_FIFO_EMPTY onoff
+@fld 4 4 CDI_PLD_FIFO_FULL onoff
+@fld 3 3 CDI_HDR_FIFO_EMPTY onoff
+@fld 2 2 CDI_HDR_FIFO_FULL onoff
+@fld 1 1 LPDT_FIFO_EMPTY onoff
+@fld 0 0 LPDT_FIFO_FULL onoff
+@reg 0x120 PHY_CLK_STATUS
+@fld 2 2 PHY_RX_CLK_ACTIVE_HS onoff
+@fld 1 1 PHY_RX_ULP_CLK_NOTCLK onoff
+@fld 0 0 PHY_STOP_STATE_CLK onoff
+@reg 0x124 PHY_DATA_STATUS
+@fld 16 16 PHY_DIRECTION onoff
+@fld 11 11 PHY_RX_ULPS_ESC3 onoff
+@fld 10 10 PHY_RX_ULPS_ESC2 onoff
+@fld 9 9 PHY_RX_ULPS_ESC1 onoff
+@fld 8 8 PHY_RX_ULPS_ESC0 onoff
+@fld 3 3 PHY_STOP_STATE_DATA3 onoff
+@fld 2 2 PHY_STOP_STATE_DATA2 onoff
+@fld 1 1 PHY_STOP_STATE_DATA1 onoff
+@fld 0 0 PHY_STOP_STATE_DATA0 onoff
+MAP
+}
+
+# ---------------------------------------------------------------------------
+# WB section: write-back (pixel -> memory) config + safe live status
+#   WB_IRQ_ST(0x50C) excluded (ISR-consumed status); WB_IRQ_SOURCE(0x504) is
+#   type "R" and kept.
+# ---------------------------------------------------------------------------
+dump_section_WB()
+{
+	dc_regs "$BASE_I" <<MAP
+@reg 0x500 WB_CTL
+@fld 16 16 WB_AXI_RESP_EN onoff
+@fld 4 4 WB_VU_MODE enum:WBVU
+@fld 3 3 WB_WDMA_END_MODE enum:WBEND
+@fld 2 2 WB_FALSE_FRAME_EN onoff
+@fld 1 1 WB_CLR onoff
+@fld 0 0 WB_EN onoff
+@reg 0x504 WB_IRQ_SOURCE
+@fld 0 0 WB_IRQ_STATUS onoff
+@reg 0x508 WB_IRQ_EN
+@fld 17 17 WB_CLOSE_DONE_EN onoff
+@fld 16 16 UPDATE_DONE_EN onoff
+@fld 3 3 WB_CAPTURE_DONE_EN onoff
+@fld 2 2 WB_LINEMEET_EN onoff
+@fld 1 1 WB_TIMEOUT_EN onoff
+@fld 0 0 WB_FINISH_DONE_EN onoff
+@reg 0x510 WB_UPDATE
+@fld 0 0 WB_Update onoff
+@reg 0x520 WB_IMG_HSIZE dec
+@reg 0x524 WB_IMG_VSIZE dec
+@reg 0x528 WB_LINE_NUM dec
+@reg 0x530 WB_CAP_CTL
+@fld 1 1 WB_CAP_OFF_MODE onoff
+@fld 0 0 WB_CAP_ON onoff
+@reg 0x534 WB_FRA_NUM
+@fld 31 31 WB_VIDEO_CTL onoff
+@fld 16 29 WB_FRA_NUM dec
+@fld 0 13 WB_FRA_BEG dec
+@reg 0x538 WB_CURRENT_FRAME
+@fld 0 14 WB_CURRENT_FRAME_NUMS dec
+@reg 0x540 WB_HOR_SIZE
+@fld 16 29 WB_HOR_NUM dec
+@fld 0 13 WB_HOR_BEG dec
+@reg 0x544 WB_VER_SIZE
+@fld 16 29 WB_VER_NUM dec
+@fld 0 13 WB_VER_BEG dec
+@reg 0x550 WB_BASE_Y_L hex
+@reg 0x554 WB_BASE_C_L hex
+@reg 0x558 WB_BASE_YC_H
+@fld 8 15 WB_BASE_C_H hex
+@fld 0 7 WB_BASE_Y_H hex
+@reg 0x560 WB_STRIDE_Y dec
+@reg 0x564 WB_STRIDE_C dec
+@reg 0x568 WB_TIMEOUT
+@reg 0xF00 WB_AXI_QOS_CFG verbose
+@fld 31 31 QOS_CTL onoff
+MAP
+}
+
+# ---------------------------------------------------------------------------
+# IRQ section: per-domain interrupt ENABLES (R/W, no read side-effect).
+#   Status (ST) and Force (FORCE) registers are omitted: ST is Read-Clear
+#   (would steal interrupts), FORCE is a test hook. Shows what the driver armed.
+# ---------------------------------------------------------------------------
+dump_section_IRQ()
+{
+	dc_regs "$BASE_I" <<MAP
+@reg 0x204 IRQ_EN_PHY_FATAL verbose
+@reg 0x214 IRQ_EN_PHY verbose
+@reg 0x224 IRQ_EN_DSI_DEV_FATAL verbose
+@reg 0x234 IRQ_EN_DSI_DEV verbose
+@reg 0x244 IRQ_EN_CDI_FATAL verbose
+@reg 0x254 IRQ_EN_CDI verbose
+@reg 0x264 IRQ_EN_VDI_FATAL verbose
+@reg 0x274 IRQ_EN_VDI verbose
+@reg 0x284 IRQ_EN_FIFO_FATAL verbose
+@reg 0x2B4 IRQ_EN_ERR_RPT verbose
+@reg 0x2D4 IRQ_EN_RX_TRIGGERS verbose
+MAP
+}
+
+# ---------------------------------------------------------------------------
+module_dump()
+{
+	dc_section DEV    0x00000 dump_section_DEV
+	dc_section CDI    0x00020 dump_section_CDI
+	dc_section STATUS 0x00084 dump_section_STATUS
+	dc_section WB     0x00500 dump_section_WB
+	dc_section IRQ    0x00204 dump_section_IRQ
+}
+
+dc_main "$@"

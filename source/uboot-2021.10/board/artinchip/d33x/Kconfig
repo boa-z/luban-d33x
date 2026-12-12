@@ -1,0 +1,38 @@
+if TARGET_D33X
+
+config SYS_BOARD
+	default "d33x"
+
+config SYS_CONFIG_NAME
+	default "d33x"
+
+config DRAM_TAIL_RESERVE_SIZE
+	hex "Reserve size of dram at the end"
+	default 0x0
+
+config UBOOT_FDT_RESV_MEM_SIZE
+	hex "Size of the FDT region reserved at the end of DRAM"
+	default 0x40000
+	help
+	  Size of the region reserved at the end of DRAM for the FDT that
+	  U-Boot hands over to the OS. It sits just below the region used by
+	  SPL for the falcon FDT, so the SPL and the U-Boot phases never
+	  share FDT memory.
+
+	  The region is used when fdt_high is not set: bootm then places the
+	  FDT at the bottom of it instead of letting the lmb allocator pick
+	  an address. When fdt_high is set, this region stays unused.
+
+	  Set to 0 to disable the reservation and leave the memory to U-Boot.
+
+config SPL_R_CPU_BOOT
+	bool "Start the R-CPU in SPL falcon mode"
+	default y
+	help
+	  Wake the R-CPU up before jumping to the kernel in SPL falcon
+	  mode. The R-CPU image is taken from the /images/r_cpu node of
+	  the kernel FIT by the board code (boot_core.c); the load/entry
+	  addresses are read from the FIT node properties
+	  (kernel.its.dtsi), so no address needs to be configured here.
+
+endif

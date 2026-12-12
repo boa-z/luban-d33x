@@ -1,0 +1,243 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/display/artinchip/artinchip,nt35523-dual-dsi.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: ArtInChip NT35523 1536x2048 dual-DSI display panel
+
+maintainers:
+  - ArtInChip Technology Co., Ltd <tech@artinchip.com>
+
+description: |
+  Novatek NT35523 based 1536x2048 RGB888 panel driven over two bonded
+  MIPI-DSI links (2 x 4 lanes), as used on ArtInChip d33x boards.
+  The reference board configuration can be found in
+  target/d33x/per1_mmc/board.dts.
+
+  How the panel is driven
+  =======================
+  DSI TX0/TX1 share the display engine (DE). Both DE ports dp0/dp1 run in
+  bonded mode, each one feeds one DSI controller, and the two DSI links
+  drive the left/right half of the single panel:
+
+      DE (layers 0..3)
+        |
+        +-- dp0 (BONDED) --> dsi0 (master) --> dphy0 (tx) --+
+        |                                                    |
+        +-- dp1 (BONDED) --> dsi1 (slave)  --> dphy1 (tx) --+
+                                                             |
+                                  NT35523 panel (1536x2048) <--+
+
+  What is fixed in the driver
+  ===========================
+  The driver (drivers/gpu/drm/panel/panel-novatek-nt35523.c) hardcodes the
+  display mode (1536x2048, 142 MHz pixel clock and porches), 4 lanes per
+  DSI link, RGB888 format and video-burst mode flags. None of these need
+  device tree entries; adapting a different panel variant is a driver
+  change, not a dts change.
+
+  Panel node
+  ==========
+  The panel@0 node lives under the master DSI controller (dsi0) only. It
+  carries two input ports: port@0 is fed by dsi0, port@1 by dsi1. The
+  driver finds the second DSI host by following the remote-endpoint of
+  port@1 and registers its own secondary device, so dsi1 must not host a
+  panel child node and port@1 is mandatory.
+
+  All the other nodes shown in the example (dss, dp0/dp1, dphy0/dphy1,
+  dsi0/dsi1) are only overridden in board.dts by label - the node skeletons
+  come from d33x.dtsi and need no modification there. dphy1 must be
+  switched from its default "rx" direction to "tx".
+
+  The properties needed in the panel node itself are described below; the
+  complete board.dts configuration - from dss/dp down to dsi1 - is given
+  in the example at the end of this file.
+
+allOf:
+  - $ref: panel-common.yaml#
+
+properties:
+  compatible:
+    const: artinchip,nt35523-dual-dsi
+
+  reg:
+    maxItems: 1
+    description:
+      DSI virtual channel used by the panel on the master DSI bus.
+      Use 0 to match the driver.
+
+  reset-gpios:
+    maxItems: 1
+    description:
+      Reset line of the panel. The driver pulses it with a fixed
+      sequence (1, 0, 1 with ~30 ms steps - see nt35523_reset()) when the
+      panel is prepared and releases it to 0 on unprepare. Pick
+      GPIO_ACTIVE_HIGH or GPIO_ACTIVE_LOW to match the reset circuit
+      (per1_mmc drives it active high on gpio_f pin 6).
+
+  enable-gpios:
+    maxItems: 1
+    description:
+      Optional panel enable/power pin, asserted on enable() and released
+      on disable(). A missing or invalid property only warns, the driver
+      still works without it.
+
+  backlight:
+    $ref: /schemas/types.yaml#/definitions/phandle
+    description:
+      Optional phandle of the external backlight controller. If present it
+      must resolve to a working device, otherwise the probe fails.
+
+  ports:
+    $ref: /schemas/graph.yaml#/properties/ports
+    properties:
+      port@0:
+        $ref: /schemas/graph.yaml#/properties/port
+        unevaluatedProperties: false
+        description:
+          Panel input port fed by the master DSI controller (dsi0) output
+          endpoint.
+
+      port@1:
+        $ref: /schemas/graph.yaml#/properties/port
+        unevaluatedProperties: false
+        description:
+          Panel input port fed by the slave DSI controller (dsi1) output
+          endpoint. Mandatory - the driver follows this port's remote-
+          endpoint to register its second DSI device; probe fails without
+          it.
+    required:
+      - port@0
+      - port@1
+
+required:
+  - compatible
+  - reg
+  - reset-gpios
+  - ports
+
+unevaluatedProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/display/artinchip,aic-disp.h>
+    #include <dt-bindings/gpio/gpio.h>
+
+    &dss {
+        ports = <&dp0>, <&dp1>;
+    };
+
+    &dp0 {
+        status = "okay";
+        aic,dp-mode = <DE_PORT_MODE_BONDED>;
+        aic,layer-mask = <0xF>;
+        aic,primary-layer = <0>;
+
+        dp0_out0: endpoint@0 {
+            remote-endpoint = <&dsi0_in_0>;
+        };
+    };
+
+    &dp1 {
+        status = "okay";
+        aic,dp-mode = <DE_PORT_MODE_BONDED>;
+        aic,layer-mask = <0xF>;
+        aic,primary-layer = <0>;
+
+        dp1_out0: endpoint@0 {
+            remote-endpoint = <&dsi1_in_0>;
+        };
+    };
+
+    &dphy0 {
+        artinchip,direction = "tx";
+        status = "okay";
+    };
+
+    &dphy1 {
+        artinchip,direction = "tx";
+        status = "okay";
+    };
+
+    &dsi0 {
+        pinctrl-names = "default";
+        pinctrl-0 = <&mipi0_pins_a>;
+        status = "okay";
+
+        phys = <&dphy0>;
+        aic,dual-dsi-mode;
+        aic,master-dsi;
+
+        ports {
+            port@0 {
+                reg = <0>;
+                dsi0_in_0: endpoint {
+                    remote-endpoint = <&dp0_out0>;
+                };
+            };
+
+            port@1 {
+                reg = <1>;
+                dsi0_out_0: endpoint {
+                    remote-endpoint = <&panel_dsi0_in>;
+                };
+            };
+        };
+
+        panel@0 {
+            compatible = "artinchip,nt35523-dual-dsi";
+            reg = <0>;
+
+            enable-gpios = <&gpio_f 5 GPIO_ACTIVE_HIGH>;
+            reset-gpios = <&gpio_f 6 GPIO_ACTIVE_HIGH>;
+
+            status = "okay";
+
+            ports {
+                #address-cells = <1>;
+                #size-cells = <0>;
+
+                port@0 {
+                    reg = <0>;
+                    panel_dsi0_in: endpoint {
+                        remote-endpoint = <&dsi0_out_0>;
+                    };
+                };
+
+                port@1 {
+                    reg = <1>;
+                    panel_dsi1_in: endpoint {
+                        remote-endpoint = <&dsi1_out_0>;
+                    };
+                };
+            };
+        };
+    };
+
+    &dsi1 {
+        pinctrl-names = "default";
+        pinctrl-0 = <&mipi1_pins_a>;
+        status = "okay";
+
+        phys = <&dphy1>;
+        aic,dual-dsi-mode;
+
+        ports {
+            port@0 {
+                reg = <0>;
+                dsi1_in_0: endpoint {
+                    remote-endpoint = <&dp1_out0>;
+                };
+            };
+
+            port@1 {
+                reg = <1>;
+                dsi1_out_0: endpoint {
+                    remote-endpoint = <&panel_dsi1_in>;
+                };
+            };
+        };
+    };
+
+...

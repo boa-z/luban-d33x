@@ -1,0 +1,111 @@
+# SPDX-License-Identifier: GPL-2.0-only
+
+config VIDEO_ARTINCHIP_DIT
+	tristate "ArtInChip De-Interlace driver"
+	depends on V4L_MEM2MEM_DRIVERS
+	depends on VIDEO_DEV
+	depends on ARCH_ARTINCHIP
+	depends on COMMON_CLK && RESET_CONTROLLER && OF
+	select VIDEOBUF2_DMA_CONTIG
+	select V4L2_MEM2MEM_DEV
+	help
+	   Support for the ArtInChip De-Interlace V1.0.
+	   To compile this driver as a module choose m here.
+
+choice
+	prompt "Select DIT Version"
+	depends on VIDEO_ARTINCHIP_DIT
+	default VIDEO_ARTINCHIP_DIT_V11
+
+config VIDEO_ARTINCHIP_DIT_V11
+	bool "DIT V1.1"
+	help
+	  If you say Y here you will get support for the DIT V1.1
+	  in ArtInChip SoC.
+endchoice
+
+config VIDEO_ARTINCHIP_DVP
+	tristate "ArtInChip Digital Video Port Support"
+	depends on VIDEO_DEV && COMMON_CLK && VIDEO_V4L2_SUBDEV_API && HAS_DMA
+	depends on ARCH_ARTINCHIP
+	select VIDEOBUF2_DMA_CONTIG
+	select V4L2_FWNODE
+	default "n"
+	help
+	  This is a V4L2 driver for the ArtInChip DVP controller.
+	  To compile this driver as a module, choose M here: the module
+	  will be called aic-dvp.
+
+choice
+	prompt "Select DVP Version"
+	depends on VIDEO_ARTINCHIP_DVP
+	default VIDEO_ARTINCHIP_DVP_V21
+
+config VIDEO_ARTINCHIP_DVP_V21
+	bool "DVP V2.1"
+	help
+	  If you say Y here you will get support for the DVP V2.1
+	  in ArtInChip SoC.
+endchoice
+
+config VIDEO_ARTINCHIP_CSI
+	tristate "ArtInChip MIPI-CSI Controller Support"
+	depends on VIDEO_DEV && COMMON_CLK && VIDEO_V4L2_SUBDEV_API && HAS_DMA
+	depends on ARCH_ARTINCHIP
+	select VIDEOBUF2_DMA_CONTIG
+	select V4L2_FWNODE
+	select GENERIC_PHY_MIPI_DPHY
+	default "n"
+	help
+	  This is a V4L2 driver for ArtInChip MIPI-CSI controller V1.0.
+	  To compile this driver as a module, choose M here: the module
+	  will be called aic-csi.
+
+choice
+	prompt "Select CSI Version"
+	depends on VIDEO_ARTINCHIP_CSI
+	default VIDEO_ARTINCHIP_CSI_V20
+
+config VIDEO_ARTINCHIP_CSI_V20
+	bool "CSI V2.0"
+	help
+	  If you say Y here you will get support for the CSI V2.0
+	  in ArtInChip SoC.
+endchoice
+
+config VIDEO_ARTINCHIP_DSI_RX
+	tristate "ArtInChip MIPI-DSI Rx Controller Support"
+	depends on VIDEO_DEV && COMMON_CLK && VIDEO_V4L2_SUBDEV_API && HAS_DMA
+	depends on ARCH_ARTINCHIP
+	select VIDEOBUF2_DMA_CONTIG
+	select V4L2_FWNODE
+	select GENERIC_PHY_MIPI_DPHY
+	default "n"
+	help
+	  This is a V4L2 driver for ArtInChip MIPI-DSI Rx controller V1.0.
+	  To compile this driver as a module, choose M here: the module
+	  will be called aic-dsi-rx.
+
+config VIDEO_ARTINCHIP_LVDS_RX
+	tristate "ArtInChip LVDS Rx Controller Support"
+	depends on VIDEO_DEV && COMMON_CLK && VIDEO_V4L2_SUBDEV_API && HAS_DMA
+	depends on ARCH_ARTINCHIP
+	select VIDEOBUF2_DMA_CONTIG
+	select V4L2_FWNODE
+	default "n"
+	help
+	  This is a V4L2 driver for ArtInChip LVDS Rx controller.
+	  To compile this driver as a module, choose M here: the module
+	  will be called aic-lvds-rx.
+
+choice
+	prompt "Select LVDS Rx Version"
+	depends on VIDEO_ARTINCHIP_LVDS_RX
+	default VIDEO_ARTINCHIP_LVDS_RX_V10
+
+	config VIDEO_ARTINCHIP_LVDS_RX_V10
+		bool "LVDS Rx V1.0"
+		help
+		If you say Y here you will get support for the LVDS Rx V1.0
+		(PHY + embedded WB controller) in ArtInChip SoC.
+endchoice

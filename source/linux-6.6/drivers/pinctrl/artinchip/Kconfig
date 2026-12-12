@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: GPL-2.0-only
+if ARCH_ARTINCHIP
+
+config PINCTRL_ARTINCHIP
+	bool "ArtInChip pin controller driver"
+	depends on OF && ARCH_ARTINCHIP && RISCV
+	select PINMUX
+	select GENERIC_PINCONF
+	select GPIOLIB
+	select GENERIC_IRQ_CHIP
+	help
+	  Enable pinctrl driver for ArtInChip SoC.
+
+choice
+	prompt "ArtInChip PINCTRL Drivers version"
+	default PINCTRL_ARTINCHIP_V21
+	help
+	  This choice allows you to select the version of the ArtInChip PINCTRL drivers.
+
+config PINCTRL_ARTINCHIP_V21
+	bool "PINCTRL V2.1"
+	help
+	  Select this option if you are using PINCTRL V2.1 of ArtInChip SoC.
+endchoice
+
+endif

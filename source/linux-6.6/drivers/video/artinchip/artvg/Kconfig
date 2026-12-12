@@ -1,0 +1,25 @@
+config ARTINCHIP_ARTVG
+	tristate "ArtInChip 2.5D Graphics Engine"
+	default n
+	help
+	  Enable the ArtInChip 2.5D Graphics Engine (ARTVG) driver.
+	  This driver provides hardware-accelerated 2D vector graphics
+	  rendering capabilities including path drawing, image blitting,
+	  and gradient fills for ArtInChip SoC platforms.
+
+if ARTINCHIP_ARTVG
+
+config CTRL_ARTVG_CLK_IN_FRAME
+	bool "ArtInChip ARTVG Clock Ctrl In Frames"
+	default n
+	help
+	  Enable per-frame clock control for the ARTVG hardware.
+	  When enabled, the ARTVG clock is enabled at the start of each
+	  drawing batch and disabled immediately after completion.
+	  This reduces power consumption but may impact performance.
+	  When disabled, the clock is enabled when the device is opened
+	  and disabled when closed, providing better performance at the
+	  cost of higher static power consumption.
+
+endif
+

@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: GPL-2.0-only
+
+config CLK_ARTINCHIP
+	bool "Clock driver for ArtInChip SoC"
+	depends on ARCH_ARTINCHIP
+	default y
+	help
+	  Clock driver for ArtInChip SoC.
+
+config CLK_ARTINCHIP_V3x
+	bool
+	default n
+
+config CLK_ARTINCHIP_CROSS_ZONE
+	bool
+	default n
+	help
+	  Cross-zone (RTSS / PRCM Real-Time sub-system) support.
+	  Selected by SoC versions that have a dedicated R-domain.
+
+if CLK_ARTINCHIP
+choice
+	prompt "Artinchip CMU Drivers"
+
+config CLK_ARTINCHIP_V31
+	bool "CMU V3.1 driver"
+	depends on MACH_D33X
+	select CLK_ARTINCHIP_V3x
+	select CLK_ARTINCHIP_CROSS_ZONE
+	help
+	  For CMU V3.1 of Artinchip SoC.
+
+endchoice
+
+endif

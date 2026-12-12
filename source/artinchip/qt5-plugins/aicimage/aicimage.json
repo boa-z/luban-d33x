@@ -1,0 +1,4 @@
+{
+    "Keys": [ "jpg", "jpeg", "png" ],
+    "MimeTypes": [ "image/jpeg", "image/jpeg", "image/png" ]
+}

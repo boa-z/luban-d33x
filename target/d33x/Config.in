@@ -1,0 +1,42 @@
+choice
+	prompt "Board select"
+
+config LUBAN_BOARD_D33X_DEMO_MMC
+	bool "demo_mmc"
+	depends on LUBAN_CHIP_D33X
+
+config LUBAN_BOARD_D33X_PER11_SDNAND
+	bool "per11_sdnand"
+	depends on LUBAN_CHIP_D33X
+
+config LUBAN_BOARD_D33X_DEMO_FALCON_NOR
+	bool "demo_falcon_nor"
+	depends on LUBAN_CHIP_D33X
+
+config LUBAN_BOARD_D33X_DEMO_NOR
+	bool "demo_nor"
+	depends on LUBAN_CHIP_D33X
+
+config LUBAN_BOARD_D33X_DEMO_NAND
+	bool "demo_nand"
+	depends on LUBAN_CHIP_D33X
+
+config LUBAN_BOARD_D33X_DEMO_NAND_AI
+	bool "demo_nand_ai"
+	depends on LUBAN_CHIP_D33X
+
+config LUBAN_BOARD_D33X_DEMO132_NAND
+	bool "demo132_nand"
+	depends on LUBAN_CHIP_D33X
+
+endchoice
+
+config LUBAN_BOARD_OF_D33X
+	string
+	default "demo_falcon_nor" if LUBAN_BOARD_D33X_DEMO_FALCON_NOR
+	default "demo132_nand" if LUBAN_BOARD_D33X_DEMO132_NAND
+	default "demo_nor" if LUBAN_BOARD_D33X_DEMO_NOR
+	default "demo_nand_ai" if LUBAN_BOARD_D33X_DEMO_NAND_AI
+	default "demo_nand" if LUBAN_BOARD_D33X_DEMO_NAND
+	default "per11_sdnand" if LUBAN_BOARD_D33X_PER11_SDNAND
+	default "demo_mmc" if LUBAN_BOARD_D33X_DEMO_MMC

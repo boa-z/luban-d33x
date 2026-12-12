@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: GPL-2.0-only
+menuconfig DRM_ARTINCHIP
+	tristate "DRM Support for ArtInChip Display Engine"
+	depends on DRM
+	select DRM_KMS_HELPER
+	select DRM_GEM_DMA_HELPER
+	select DRM_KMS_DMA_HELPER
+	select DRM_KMS_HELPER
+	default n
+
+config ARTINCHIP_LVDS
+	bool "ArtInChip LVDS support"
+	depends on DRM_ARTINCHIP
+	select MFD_SYSCON
+	select PHY_ARTINCHIP_LVDS if MACH_D33X
+	help
+	  Choose this option to enable support for ArtInChip LVDS controllers.
+
+config ARTINCHIP_RGB
+	bool "ArtInChip RGB support"
+	depends on DRM_ARTINCHIP
+	help
+	  Choose this option to enable support for ArtInChip RGB controllers.
+
+config ARTINCHIP_MIPI_DBI
+	bool "ArtInChip MIPI-DBI support"
+	depends on DRM_ARTINCHIP
+	help
+	  Choose this option to enable support for ArtInChip DBI controllers.
+
+config ARTINCHIP_TVE
+	bool "ArtInChip TVE support"
+	depends on DRM_ARTINCHIP
+	help
+	  Choose this option to enable support for ArtInChip TVE controllers.
+
+config ARTINCHIP_MIPI_DSI
+	bool "ArtInChip MIPI-DSI support"
+	depends on DRM_ARTINCHIP
+        select DRM_MIPI_DSI
+        select PHY_ARTINCHIP_MIPI_DPHY_TX
+        default n
+	help
+	  Choose this option to enable support for ArtInChip MIPI-DSI controllers.

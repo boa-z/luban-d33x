@@ -1,0 +1,421 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (C) 2025-2026 ArtInChip.
+#
+# dump_de - decode the live state of the ArtInChip DE (Display Engine)
+#           controller via user-space devmem, using the dump_common.sh framework.
+#
+SELF_DIR=$(dirname "$0")
+for _d in "$SELF_DIR" /usr/local/bin /usr/bin; do
+	[ -f "$_d/dump_common.sh" ] && { . "$_d/dump_common.sh"; break; }
+done
+
+DUMP_MODULE="DE (Display Engine) v2.0"
+DUMP_DEFAULT_BASE=0x18A00000
+DUMP_NODE="de@"
+# CMU clock gate for this IP (module.csv: DE row CLK_REG + CMU row Base). dc_main
+# probes it first and skips the register dump when the clock is off (bus-hang
+# guard); reading a gated IP can stall the bus, so there is no override.
+DUMP_CLK_REG=0x180208C0
+DUMP_CMU_BASE=0x18020000
+DE_PORTS=2
+DE_LAYERS=4
+DE_RECTS=4
+
+# ---------------------------------------------------------------------------
+# Enum tables (keys are DECIMAL, matching the extracted field value)
+# ---------------------------------------------------------------------------
+# INPUT_FORMAT == enum mpp_pixel_format (mpp_types.h); union of spec + driver.
+dc_enum FMT "0=ARGB8888;1=ABGR8888;2=RGBA8888;3=BGRA8888;4=XRGB8888;5=XBGR8888;6=RGBX8888;7=BGRX8888;8=RGB888;9=BGR888;10=ARGB1555;11=ABGR1555;12=RGBA5551;13=BGRA5551;14=RGB565;15=BGR565;16=ARGB4444;17=ABGR4444;18=RGBA4444;19=BGRA4444;20=A8;21=PALETTE8;22=A4;32=YUV420P;33=NV12;34=NV21;35=YUV422P;36=NV16;37=NV61;38=YUYV;39=YVYU;40=UYVY;41=VYUY;42=YUV400;43=YUV444P"
+dc_enum DISPMODE "0=Separate;1=Mirror;2=Left+Right split"
+dc_enum AMODE    "0=normal(pixel alpha);1=global alpha;2=global alpha multiply"
+dc_enum CSCSPACE "0=BT.601 limit;1=BT.709 limit;2=BT.601 full;3=BT.709 full"
+dc_enum ZSEL     "0=layer0;1=layer1;2=layer2;3=layer3"
+dc_enum SRCFACT  "0=0;1=255;2=da;3=255-da;4=sa"
+dc_enum DSTFACT  "0=0;1=255;2=sa;3=255-sa;4=da"
+dc_enum TDEVMODE "0=continuous;1=single frame;2=auto single frame;3=reserved"
+dc_enum COLDBG   "0=normal;1=color bar;2=color gradient;3=16 gray;4=color fill"
+dc_enum DEPTH    "0=8bit;1=6bit;2=5bit;3=reserved"
+
+# ---------------------------------------------------------------------------
+# Overview hook: one-line-per-port / per-layer summary
+# ---------------------------------------------------------------------------
+module_overview()
+{
+	pr_hdr "Overview"
+
+	pr_sub "Ports (DISP_PROC)"
+	p=0
+	while [ "$p" -lt "$DE_PORTS" ]; do
+		b=$((BASE_I + 0x10000 + 0x1000 * p))
+		readl "$(regaddr "$b" 0x100)"; tc=$REG_INT
+		readl "$(regaddr "$b" 0x110)"; as=$REG_INT
+		readl "$(regaddr "$b" 0x114)"; hp=$REG_INT
+		readl "$(regaddr "$b" 0x118)"; vp=$REG_INT
+		readl "$(regaddr "$b" 0x11C)"; sp=$REG_INT
+		aw=$(( (as & 0x1fff) + 1 ))
+		ah=$(( ((as >> 16) & 0x1fff) + 1 ))
+		ht=$(( aw + (hp & 0x1fff) + ((hp >> 16) & 0x1fff) + (sp & 0x1fff) ))
+		vt=$(( ah + (vp & 0x1fff) + ((vp >> 16) & 0x1fff) + ((sp >> 16) & 0x1fff) ))
+		if [ $((tc & 1)) -eq 1 ]; then stw="ON "; col=$C_OK; else stw="off"; col=$C_ERR; fi
+		printf "  ${C_KEY}%-7s${C_RST} ${col}%s${C_RST} res=%-11s Htotal=%-5s Vtotal=%s\n" \
+			"PORT$p" "$stw" "${aw}x${ah}" "$ht" "$vt"
+		p=$((p + 1))
+	done
+
+	pr_sub "Layers (LAYER_PROC)"
+	l=0
+	while [ "$l" -lt "$DE_LAYERS" ]; do
+		b=$((BASE_I + 0x1000 + 0x1000 * l))
+		readl "$(regaddr "$b" 0x000)"; ctl=$REG_INT
+		readl "$(regaddr "$b" 0x004)"; sz=$REG_INT
+		en=$((ctl & 1)); fmt=$(( (ctl >> 8) & 0x7f ))
+		if [ "$en" -eq 1 ]; then stw="ON "; col=$C_OK; else stw="off"; col=$C_ERR; fi
+		printf "  ${C_KEY}%-7s${C_RST} ${col}%s${C_RST} fmt=%-10s size=%s\n" \
+			"LAYER$l" "$stw" "$(enum_get enum:FMT $fmt)" "$(fmt_wh $sz)"
+		l=$((l + 1))
+	done
+}
+
+# ---------------------------------------------------------------------------
+# Section state hook (used by dc_section for the heading label)
+#   DISPx: OUT_TIMING_CTRL.TIMING_EN
+#   LAYERx: LAYER_CTRL.LAYER_EN
+#   TOP always dumps, so it is not handled here.
+# ---------------------------------------------------------------------------
+module_section_state()
+{
+	case "$1" in
+	DISP0|DISP1)
+		_sb=$((BASE_I + 0x10000 + 0x1000 * ${1#DISP}))
+		readl "$(regaddr "$_sb" 0x100)"
+		;;
+	LAYER0|LAYER1|LAYER2|LAYER3)
+		_sb=$((BASE_I + 0x1000 + 0x1000 * ${1#LAYER}))
+		readl "$(regaddr "$_sb" 0x000)"
+		;;
+	*) return 0 ;;
+	esac
+	if [ $(( REG_INT & 1 )) -eq 1 ]; then
+		DC_SECTION_STATE=" (on)"
+	else
+		DC_SECTION_STATE=" (off)"
+		[ "$ALL" = "1" ] || DC_SECTION_SKIP=1
+	fi
+}
+
+# ---------------------------------------------------------------------------
+# TOP section (base + 0x0)
+# ---------------------------------------------------------------------------
+dump_section_TOP()
+{
+	b=$BASE_I
+	dc_regs "$b" <<MAP
+@reg 0x000 DE_CTRL
+@fld 0 0 DE_EN onoff
+@fld 8 9 DISPLAY_MODE enum:DISPMODE
+@reg 0x010 PORT0_LAYER_SEL
+@fld 0 0 LAYER0 onoff
+@fld 1 1 LAYER1 onoff
+@fld 2 2 LAYER2 onoff
+@fld 3 3 LAYER3 onoff
+@reg 0x014 PORT1_LAYER_SEL
+@fld 0 0 LAYER0 onoff
+@fld 1 1 LAYER1 onoff
+@fld 2 2 LAYER2 onoff
+@fld 3 3 LAYER3 onoff
+@reg 0xFFC DE_VERSION
+@fld 8 15 MAJOR dec
+@fld 0 7 MINOR dec
+MAP
+}
+
+# ---------------------------------------------------------------------------
+# DISP_PROCn section (base + 0x10000 + 0x1000*n)
+# ---------------------------------------------------------------------------
+dump_section_DISP()
+{
+	i=$1
+	b=$((BASE_I + 0x10000 + 0x1000 * i))
+	dc_regs "$b" <<MAP
+@reg 0x000 COMP_CTRL
+@fld 0 0 BG_BLEND_EN onoff
+@fld 23 23 RM_PRE_MUL onoff
+@reg 0x004 COMP_LAYER_ORDER
+@fld 0 3 Z_ORDER0_SEL enum:ZSEL
+@fld 4 7 Z_ORDER1_SEL enum:ZSEL
+@fld 8 11 Z_ORDER2_SEL enum:ZSEL
+@fld 12 15 Z_ORDER3_SEL enum:ZSEL
+@reg 0x008 COMP_BG_COLOR hex
+@reg 0x00C COMP_OUTPUT_SIZE wh
+@reg 0x010 MIX0_ALPHA_CTRL verbose
+@fld 0 2 SRC_FACTOR_MODE enum:SRCFACT
+@fld 16 18 DST_FACTOR_MODE enum:DSTFACT
+@reg 0x014 MIX1_ALPHA_CTRL verbose
+@fld 0 2 SRC_FACTOR_MODE enum:SRCFACT
+@fld 16 18 DST_FACTOR_MODE enum:DSTFACT
+@reg 0x018 MIX2_ALPHA_CTRL verbose
+@fld 0 2 SRC_FACTOR_MODE enum:SRCFACT
+@fld 16 18 DST_FACTOR_MODE enum:DSTFACT
+@reg 0x100 OUT_TIMING_CTRL
+@fld 0 0 TIMING_EN onoff
+@fld 4 5 DE_MODE enum:TDEVMODE
+@fld 8 23 TE_PULSE_WIDTH dec
+@fld 24 24 FIELD_MODE onoff verbose
+@fld 25 25 FIELD_SEQ dec verbose
+@fld 26 26 FIELD_VTOTAL_PARITY dec verbose
+@fld 30 30 DISP_READY_EN onoff verbose
+@fld 31 31 DISP_READY_SEL dec verbose
+@reg 0x104 OUT_TIMING_INT
+@fld 0 0 V_BLANK_INT onoff
+@fld 1 1 LINE_INT onoff
+@fld 2 2 UNDERFLOW_INT onoff
+@fld 3 3 LAYER_HIST_DMAW_DONE onoff verbose
+@fld 4 4 CQ_FINISH_INT onoff verbose
+@fld 5 5 CQ_ERROR_INT onoff verbose
+@fld 8 8 TE_INT onoff
+@fld 16 16 FIELD1_V_BLANK_INT onoff verbose
+@fld 17 17 FIELD2_V_BLANK_INT onoff verbose
+@reg 0x108 OUT_TIMING_INT_STATUS
+@fld 0 0 V_BLANK_FLAG onoff
+@fld 1 1 LINE_FLAG onoff
+@fld 2 2 UNDERFLOW_FLAG onoff
+@fld 3 3 LAYER_HIST_DMAW_FLAG onoff verbose
+@fld 4 4 CQ_FINISH_FLAG onoff verbose
+@fld 5 5 CQ_ERROR_FLAG onoff verbose
+@fld 8 8 TE_FLAG onoff
+@fld 16 16 FIELD1_V_BLANK_FLAG onoff verbose
+@fld 17 17 FIELD2_V_BLANK_FLAG onoff verbose
+@reg 0x10C OUT_TIMING_LINE_SET
+@fld 0 12 LINE_NUM dec
+@fld 16 28 PREFETCH_LINE dec verbose
+@reg 0x110 OUT_TIMING_ACTIVE_SIZE wh
+@reg 0x114 OUT_TIMING_H_PORCH
+@fld 0 12 H_F_PORCH dec
+@fld 16 28 H_B_PORCH dec
+@reg 0x118 OUT_TIMING_V_PORCH
+@fld 0 12 V_F_PORCH dec
+@fld 16 28 V_B_PORCH dec
+@reg 0x11C OUT_TIMING_SYNC_PULSE
+@fld 0 12 H_SYNC_WIDTH dec
+@fld 16 28 V_SYNC_WIDTH dec
+@reg 0x120 OUT_TIMING_POL_SET
+@fld 0 0 H_SYNC_POL dec
+@fld 1 1 V_SYNC_POL dec
+@reg 0x124 OUT_TIMING_FSYNC verbose
+@fld 0 12 FSYNC_WIDTH dec
+@fld 16 28 F_SYNC_LINE_NUM dec
+@fld 30 30 F_SYNC_POL dec
+@fld 31 31 F_SYNC_EN onoff
+@reg 0x128 OUT_TIMING_START_DELAY verbose
+@fld 0 12 START_DELAY_LINE dec
+@reg 0x134 OUT_COLOR_DEBUG_CTRL
+@fld 0 2 COLOR_DEBUG_MODE enum:COLDBG
+@fld 8 10 COLOR_BAR_MODE dec
+@reg 0x138 OUT_DEBUG_COLOR hex
+@reg 0x140 CRC_CTRL verbose
+@fld 31 31 CRC_EN onoff
+@reg 0x144 CRC_CHECK verbose
+@reg 0x148 CRC_INPUT_ID verbose
+@reg 0x14C CRC_OUTPUT_ID verbose
+@reg 0x200 POST_CTRL
+@fld 0 0 DITHERING_EN onoff
+@fld 1 1 CCM_EN onoff
+@fld 2 2 GAMMA_EN onoff
+@fld 4 4 CSC_EN onoff
+@fld 5 6 CSC_COLOR_SPACE enum:CSCSPACE
+@reg 0x204 DITHER_RAND_SEED verbose
+@fld 0 23 RAND_DITHER_SEED hex
+@fld 27 27 RAND_TEMPORAL_DITHER_EN onoff
+@fld 31 31 RAND_DITHER_EN onoff
+@reg 0x208 DITHER_RAND_MASK_BITS verbose
+@fld 0 23 DITHER_MASK_BITS hex
+@reg 0x20C OUTPUT_COLOR_DEPTH
+@fld 0 1 B_DEPTH enum:DEPTH
+@fld 8 9 G_DEPTH enum:DEPTH
+@fld 16 17 R_DEPTH enum:DEPTH
+@reg 0x210 CCM_C00 verbose
+@reg 0x214 CCM_C01 verbose
+@reg 0x218 CCM_C02 verbose
+@reg 0x21C CCM_OFFSET0 verbose
+@reg 0x220 CCM_C10 verbose
+@reg 0x224 CCM_C11 verbose
+@reg 0x228 CCM_C12 verbose
+@reg 0x22C CCM_OFFSET1 verbose
+@reg 0x230 CCM_C20 verbose
+@reg 0x234 CCM_C21 verbose
+@reg 0x238 CCM_C22 verbose
+@reg 0x23C CCM_OFFSET2 verbose
+MAP
+	{
+		for _n in 0 1 2; do
+			case "$_n" in
+			0) _rb=$((0x240)); _nm=GAMMA_RED_LUT ;;
+			1) _rb=$((0x280)); _nm=GAMMA_GREEN_LUT ;;
+			2) _rb=$((0x2C0)); _nm=GAMMA_BLUE_LUT ;;
+			esac
+			_l=0
+			while [ "$_l" -lt 16 ]; do
+				printf '@reg 0x%03X %s%d verbose\n' \
+					$((_rb + 4 * _l)) "$_nm" "$_l"
+				_l=$((_l + 1))
+			done
+		done
+	} | dc_regs "$b"
+	if [ "$RAW" != "1" ] && [ -z "$RFILTER" ]; then
+		aw=$(( (V_OUT_TIMING_ACTIVE_SIZE & 0x1fff) + 1 ))
+		ah=$(( ((V_OUT_TIMING_ACTIVE_SIZE >> 16) & 0x1fff) + 1 ))
+		hfp=$(( V_OUT_TIMING_H_PORCH & 0x1fff ))
+		hbp=$(( (V_OUT_TIMING_H_PORCH >> 16) & 0x1fff ))
+		hsw=$(( V_OUT_TIMING_SYNC_PULSE & 0x1fff ))
+		vfp=$(( V_OUT_TIMING_V_PORCH & 0x1fff ))
+		vbp=$(( (V_OUT_TIMING_V_PORCH >> 16) & 0x1fff ))
+		vsw=$(( (V_OUT_TIMING_SYNC_PULSE >> 16) & 0x1fff ))
+		ht=$(( aw + hfp + hbp + hsw ))
+		vt=$(( ah + vfp + vbp + vsw ))
+		pr_kv "  computed H total" "$ht  (${aw}+${hfp}+${hbp}+${hsw})"
+		pr_kv "  computed V total" "$vt  (${ah}+${vfp}+${vbp}+${vsw})"
+	fi
+}
+
+# ---------------------------------------------------------------------------
+# LAYER_PROCn section (base + 0x1000 + 0x1000*n)
+# ---------------------------------------------------------------------------
+dump_section_LAYER()
+{
+	i=$1
+	b=$((BASE_I + 0x1000 + 0x1000 * i))
+	dc_regs "$b" <<MAP
+@reg 0x000 LAYER_CTRL
+@fld 0 0 LAYER_EN onoff
+@fld 1 1 COLOR_KEY_EN onoff
+@fld 2 2 ALPHA_EN onoff
+@fld 3 3 PRE_MUL_MODE dec
+@fld 8 14 INPUT_FORMAT enum:FMT
+@fld 16 16 CSC_EN onoff
+@fld 17 18 CSC_COLOR_SPACE enum:CSCSPACE
+@fld 19 19 YCBCR_TO_YUV_DISABLE onoff
+@fld 20 20 PRE_MUL_EN onoff
+@fld 21 21 ALPHA_INV onoff
+@fld 22 23 ALPHA_MODE enum:AMODE
+@fld 24 31 G_ALPHA dec
+@reg 0x004 LAYER_SIZE wh
+@reg 0x008 LAYER_BG_COLOR hex
+@reg 0x00C LAYER_COLOR_KEY hex
+@reg 0x010 LAYER_OFFSET xy
+@reg 0x014 LAYER_RECT_CTRL
+@fld 0 0 RECT0_EN onoff
+@fld 1 1 RECT1_EN onoff
+@fld 2 2 RECT2_EN onoff
+@fld 3 3 RECT3_EN onoff
+@fld 16 19 RECT0_Z_ORDER dec
+@fld 20 23 RECT1_Z_ORDER dec
+@fld 24 27 RECT2_Z_ORDER dec
+@fld 28 31 RECT3_Z_ORDER dec
+MAP
+
+	r=0
+	while [ "$r" -lt "$DE_RECTS" ]; do
+		rb=$((0x020 + r * 0x10))
+		_show=1
+		if [ "$RAW" != "1" ]; then
+			# RECT_CTRL was read by the map above; show per-rect enable state
+			# when available (it is unset if -k filtered that register out).
+			_st=""
+			if [ -n "${V_LAYER_RECT_CTRL+x}" ]; then
+				if [ $(( (V_LAYER_RECT_CTRL >> r) & 1 )) -eq 1 ]; then
+					_st=" (on)"
+				else
+					_st=" (off)"
+					# Disabled rects are summarized by their title only;
+					# -A/--all and raw mode still dump every register.
+					[ "$ALL" = "1" ] || _show=0
+				fi
+			fi
+			pr_sub "RECT$r$_st"
+		fi
+		if [ "$_show" = "1" ]; then
+			{
+				printf '@reg 0x%03X RECT%d_INPUT_SIZE wh\n' $rb $r
+				printf '@reg 0x%03X RECT%d_OFFSET xy\n' $((rb + 0x04)) $r
+				printf '@reg 0x%03X RECT%d_STRIDE\n' $((rb + 0x08)) $r
+				printf '@fld 0 15 STRIDE0 dec\n'
+				printf '@fld 16 31 STRIDE1 dec\n'
+				printf '@reg 0x%03X RECT%d_ALPHA_CTRL\n' $((rb + 0x0C)) $r
+				printf '@fld 24 31 G_ALPHA dec\n'
+				printf '@fld 22 23 ALPHA_MODE enum:AMODE\n'
+				printf '@fld 20 20 PRE_MUL_EN onoff\n'
+				printf '@fld 3 3 PRE_MUL_MODE dec\n'
+				printf '@reg 0x%03X RECT%d_HIGH_ADDR addr40=0x%03X,0x%03X,0x%03X\n' \
+					$((rb + 0x4C)) $r $((rb + 0x40)) $((rb + 0x44)) $((rb + 0x48))
+			} | dc_regs "$b"
+		fi
+		r=$((r + 1))
+	done
+
+	dc_regs "$b" <<MAP
+@reg 0x0A0 LAYER_CSC_COEF0 verbose
+@reg 0x0A4 LAYER_CSC_COEF1 verbose
+@reg 0x0A8 LAYER_CSC_COEF2 verbose
+@reg 0x0AC LAYER_CSC_COEF3 verbose
+@reg 0x0B0 LAYER_CSC_COEF4 verbose
+@reg 0x0B4 LAYER_CSC_COEF5 verbose
+@reg 0x100 SCALER_CTRL verbose
+@fld 0 0 SCALER_EN onoff
+@fld 1 2 SCALER_METHOD_SEL dec
+@reg 0x104 SCALER_OUTPUT_SIZE wh verbose
+@reg 0x108 SCALER_CH0_H_INIT_PHASE hex verbose
+@reg 0x10C SCALER_CH0_H_RATIO hex verbose
+@reg 0x110 SCALER_CH0_V_INIT_PHASE hex verbose
+@reg 0x114 SCALER_CH0_V_RATIO hex verbose
+@reg 0x118 SCALER_CH1_H_INIT_PHASE hex verbose
+@reg 0x11C SCALER_CH1_H_RATIO hex verbose
+@reg 0x120 SCALER_CH1_V_INIT_PHASE hex verbose
+@reg 0x124 SCALER_CH1_V_RATIO hex verbose
+@reg 0x180 SHARP_CTRL verbose
+@fld 0 0 SHARP_EN onoff
+@fld 4 4 SHARP_SHOOT_EN onoff
+@fld 8 9 SHARP_MODE dec
+@fld 12 12 SHARP_GAIN_MODE dec
+@fld 16 16 SHARP_COR_MODE dec
+@fld 20 20 SHARP_VARPART_EN onoff
+@reg 0x184 SHARP_SHOOT verbose
+@reg 0x188 SHARP_COR_GAIN verbose
+@reg 0x18C SHARP_VAR_MEAN verbose
+@reg 0x190 SHARP_SUM_LOW verbose
+@reg 0x194 SHARP_SUM_HIGH verbose
+@reg 0x200 DCI_CTRL verbose
+@fld 0 0 DCI_EN onoff
+@fld 1 1 DCI_MODE dec
+@fld 4 4 DCI_VERT_EN onoff
+@reg 0x204 DCI_GLOBAL_MEAN verbose
+@reg 0x218 DCI_HIST_LOW_ADDR verbose
+@reg 0x21C DCI_HIST_HIGH_ADDR verbose
+MAP
+}
+
+# ---------------------------------------------------------------------------
+# Module-specific options (appended to dc_usage)
+# ---------------------------------------------------------------------------
+module_usage()
+{
+	cat <<EOF
+  -A, --all    show disabled sections (title-only by default)
+EOF
+}
+
+# ---------------------------------------------------------------------------
+# module_dump()
+# ---------------------------------------------------------------------------
+module_dump()
+{
+	dc_section TOP    0x00000 dump_section_TOP
+	dc_section DISP0  0x10000 dump_section_DISP 0
+	dc_section DISP1  0x11000 dump_section_DISP 1
+	dc_section LAYER0 0x01000 dump_section_LAYER 0
+	dc_section LAYER1 0x02000 dump_section_LAYER 1
+	dc_section LAYER2 0x03000 dump_section_LAYER 2
+	dc_section LAYER3 0x04000 dump_section_LAYER 3
+}
+
+dc_main "$@"

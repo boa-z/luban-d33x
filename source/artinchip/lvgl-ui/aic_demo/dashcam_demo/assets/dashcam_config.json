@@ -1,0 +1,13 @@
+{
+    "storage_path": "/mnt/sdcard/",
+    "cam_num": 1,
+    "vin_type": "DVP",
+    "video_codec": "H264",
+    "video_bitrate": 4194304,
+    "video_width": 1280,
+    "video_height": 720,
+    "fps": 25,
+    "loop_duration": 60,
+    "sensitivity": 1,
+    "audio_enabled": 0
+}
