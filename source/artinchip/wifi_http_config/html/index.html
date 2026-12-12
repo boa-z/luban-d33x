@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AIC-Qt5-Demo - WiFi Setup</title>
+    <style>
+        :root {
+            --bg-deep: #0a0a1a;
+            --accent: #00d4ff;
+            --accent2: #7b2fff;
+            --danger: #ff3d71;
+            --surface: rgba(255,255,255,.06);
+            --text: #e8e8f0;
+            --text-dim: rgba(255,255,255,.45);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: var(--bg-deep);
+            min-height: 100vh;
+            display: flex; justify-content: center; align-items: center;
+            padding: 20px;
+            overflow: hidden;
+        }
+
+        /* ── Animated mesh background ── */
+        .bg-mesh {
+            position: fixed; inset: 0; z-index: 0;
+            background:
+                radial-gradient(ellipse 80% 60% at 20% 10%, rgba(0,212,255,.12) 0%, transparent 60%),
+                radial-gradient(ellipse 60% 80% at 80% 90%, rgba(123,47,255,.10) 0%, transparent 60%),
+                radial-gradient(ellipse 50% 50% at 50% 50%, rgba(255,61,113,.06) 0%, transparent 70%);
+            animation: meshShift 8s ease-in-out infinite alternate;
+        }
+        @keyframes meshShift {
+            0%   { transform: scale(1) translate(0,0); }
+            100% { transform: scale(1.08) translate(-2%,1%); }
+        }
+
+        /* ── Floating particles ── */
+        .particles {
+            position: fixed; inset: 0; z-index: 0; pointer-events: none;
+        }
+        .particle {
+            position: absolute;
+            width: 2px; height: 2px;
+            background: var(--accent);
+            border-radius: 50%;
+            animation: floatUp linear infinite;
+            opacity: 0;
+        }
+        @keyframes floatUp {
+            0%   { transform: translateY(100vh) scale(0); opacity: 0; }
+            10%  { opacity: .8; }
+            90%  { opacity: .2; }
+            100% { transform: translateY(-10vh) scale(1.5); opacity: 0; }
+        }
+
+        /* ── Card with glass effect ── */
+        .card {
+            position: relative; z-index: 1;
+            background: rgba(255,255,255,.04);
+            backdrop-filter: blur(24px);
+            -webkit-backdrop-filter: blur(24px);
+            border: 1px solid rgba(255,255,255,.08);
+            border-radius: 24px;
+            width: 100%; max-width: 400px;
+            overflow: hidden;
+            animation: cardIn .6s ease-out;
+        }
+        @keyframes cardIn {
+            from { opacity: 0; transform: translateY(30px) scale(.96); }
+            to   { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        /* ── Header ── */
+        .card-header {
+            padding: 32px 28px 24px;
+            text-align: center;
+            position: relative;
+        }
+        .brand {
+            display: inline-block;
+            font-size: 30px; font-weight: 900;
+            letter-spacing: -1px;
+            background: linear-gradient(135deg, #00d4ff 0%, #7b2fff 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+        .brand-sub {
+            display: block; font-size: 12px; color: var(--text-dim);
+            margin-top: 6px; letter-spacing: 3px; text-transform: uppercase;
+        }
+
+        /* ── WiFi icon ── */
+        .wifi-icon {
+            margin: 0 auto 16px;
+            width: 48px; height: 40px;
+            display: flex; align-items: flex-end; justify-content: center;
+        }
+        .wifi-icon svg {
+            width: 36px; height: 36px;
+        }
+        .wifi-icon svg .bar {
+            fill: none;
+            stroke: var(--accent);
+            stroke-width: 2.8;
+            stroke-linecap: round;
+            stroke-dasharray: 60;
+            stroke-dashoffset: 60;
+            animation: wifiDraw .8s ease-out forwards;
+        }
+        .wifi-icon svg .bar:nth-child(1) { animation-delay: 0s; }
+        .wifi-icon svg .bar:nth-child(2) { animation-delay: .1s; }
+        .wifi-icon svg .bar:nth-child(3) { animation-delay: .2s; }
+        .wifi-icon svg .dot {
+            fill: var(--accent);
+            animation: wifiPulse 1.6s .6s ease-in-out infinite;
+        }
+        @keyframes wifiDraw {
+            to { stroke-dashoffset: 0; }
+        }
+        @keyframes wifiPulse {
+            0%, 100% { opacity: .4; }
+            50%      { opacity: 1; }
+        }
+
+        /* ── Form ── */
+        .card-body { padding: 0 28px 28px; }
+        .form-group { margin-bottom: 20px; position: relative; }
+        .form-group label {
+            display: block; font-size: 12px; font-weight: 600;
+            color: var(--text-dim); margin-bottom: 8px;
+            text-transform: uppercase; letter-spacing: 1.5px;
+        }
+        .form-group .input-wrap {
+            position: relative;
+            background: rgba(255,255,255,.05);
+            border: 1px solid rgba(255,255,255,.10);
+            border-radius: 14px;
+            transition: border-color .3s, box-shadow .3s;
+        }
+        .form-group .input-wrap:focus-within {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 4px rgba(0,212,255,.08), 0 0 20px rgba(0,212,255,.06);
+        }
+        .form-group input {
+            width: 100%; padding: 14px 16px; font-size: 15px;
+            background: transparent; border: none; outline: none;
+            color: var(--text);
+            font-family: inherit;
+        }
+        .form-group input::placeholder { color: rgba(255,255,255,.2); }
+        .form-group .input-icon {
+            position: absolute; right: 14px; top: 50%; transform: translateY(-50%);
+            width: 18px; height: 18px; opacity: .35; pointer-events: none;
+        }
+
+        /* ── Toggle ── */
+        .show-pwd {
+            display: flex; align-items: center; gap: 10px;
+            font-size: 13px; color: var(--text-dim); margin-bottom: 24px;
+            cursor: pointer;
+        }
+        .toggle {
+            position: relative; width: 40px; height: 22px;
+            background: rgba(255,255,255,.08);
+            border-radius: 11px; cursor: pointer;
+            transition: background .3s;
+        }
+        .toggle::after {
+            content: '';
+            position: absolute; top: 3px; left: 3px;
+            width: 16px; height: 16px;
+            background: #fff;
+            border-radius: 50%;
+            transition: transform .3s, background .3s;
+        }
+        .toggle.on { background: var(--accent); }
+        .toggle.on::after { transform: translateX(18px); }
+        .show-pwd input[type=checkbox] { display: none; }
+
+        /* ── Button ── */
+        .btn {
+            width: 100%; padding: 15px; font-size: 16px; font-weight: 700;
+            border: none; border-radius: 14px; cursor: pointer;
+            background: linear-gradient(135deg, var(--accent), var(--accent2));
+            color: #fff; letter-spacing: 1px;
+            position: relative; overflow: hidden;
+            transition: transform .2s, box-shadow .3s;
+            box-shadow: 0 4px 24px rgba(0,212,255,.25);
+        }
+        .btn:hover {
+            box-shadow: 0 6px 32px rgba(0,212,255,.40);
+        }
+        .btn:active { transform: scale(.97); }
+        .btn:disabled { opacity: .5; cursor: not-allowed; filter: grayscale(30%); }
+
+        /* Shimmer on button */
+        .btn::after {
+            content: '';
+            position: absolute; top: 0; left: -100%;
+            width: 100%; height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,.12), transparent);
+            animation: shimmer 2.5s infinite;
+        }
+        @keyframes shimmer {
+            100% { left: 100%; }
+        }
+        .btn.loading::after { animation: shimmer 1s infinite; }
+
+        /* ── Footer ── */
+        .card-footer {
+            text-align: center; padding: 0 28px 24px;
+            font-size: 11px; color: var(--text-dim);
+            letter-spacing: 1px;
+        }
+        .card-footer .name {
+            font-weight: 700;
+            background: linear-gradient(135deg, #00d4ff, #7b2fff);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        /* ── Combobox: input + dropdown ── */
+        .scan-area {
+            display: none;
+        }
+        .scan-status {
+            text-align: center;
+            font-size: 13px;
+            color: var(--text-dim);
+            padding: 12px 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+        .scan-spinner {
+            width: 16px; height: 16px;
+            border: 2px solid rgba(255,255,255,.1);
+            border-top-color: var(--accent);
+            border-radius: 50%;
+            animation: spin .8s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        .combo-wrap {
+            position: relative;
+        }
+        .combo-input {
+            width: 100%;
+            padding: 14px 40px 14px 16px;
+            font-size: 15px;
+            font-family: inherit;
+            color: var(--text);
+            background: transparent;
+            border: none;
+            outline: none;
+        }
+        .combo-input::placeholder { color: rgba(255,255,255,.2); }
+        .combo-arrow {
+            position: absolute;
+            right: 10px; top: 50%;
+            transform: translateY(-50%);
+            width: 24px; height: 24px;
+            cursor: pointer;
+            display: flex; align-items: center; justify-content: center;
+            opacity: .5;
+        }
+        .combo-arrow svg {
+            width: 12px; height: 8px;
+            transition: transform .2s;
+        }
+        .combo-arrow.open svg { transform: rotate(180deg); }
+
+        .combo-dropdown {
+            position: absolute;
+            top: 100%; left: 0; right: 0;
+            margin-top: 4px;
+            max-height: 220px;
+            overflow-y: auto;
+            background: #1a1a2e;
+            border: 1px solid rgba(255,255,255,.12);
+            border-radius: 12px;
+            z-index: 20;
+            display: none;
+        }
+        .combo-dropdown.show { display: block; }
+        .combo-dropdown::-webkit-scrollbar { width: 4px; }
+        .combo-dropdown::-webkit-scrollbar-thumb {
+            background: rgba(255,255,255,.15);
+            border-radius: 2px;
+        }
+        .combo-item {
+            padding: 12px 16px;
+            font-size: 14px;
+            color: var(--text);
+            cursor: pointer;
+            border-bottom: 1px solid rgba(255,255,255,.05);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .combo-item:last-child { border-bottom: none; }
+        .combo-item:hover, .combo-item.active {
+            background: rgba(0,212,255,.12);
+        }
+        .combo-empty {
+            padding: 16px;
+            text-align: center;
+            font-size: 13px;
+            color: var(--text-dim);
+        }
+
+        .scan-error {
+            text-align: center;
+            font-size: 12px;
+            color: var(--danger);
+            padding: 8px 0;
+        }
+        .scan-retry {
+            display: inline-block;
+            margin-top: 8px;
+            font-size: 12px;
+            color: var(--accent);
+            cursor: pointer;
+            text-decoration: underline;
+        }
+    </style>
+</head>
+<body>
+
+<div class="bg-mesh"></div>
+
+<div class="particles" id="particles"></div>
+
+<div class="card">
+    <div class="card-header">
+        <div class="wifi-icon">
+            <svg viewBox="0 0 32 32">
+                <path class="bar" d="M6 12 Q16 4 26 12"/>
+                <path class="bar" d="M10 16 Q16 10 22 16"/>
+                <path class="bar" d="M13 20 Q16 17 19 20"/>
+                <circle class="dot" cx="16" cy="24" r="2"/>
+            </svg>
+        </div>
+        <div class="brand">AIC-Qt5-Demo</div>
+        <span class="brand-sub">Wireless Setup</span>
+    </div>
+    <div class="card-body">
+        <form id="wifiForm" action="result.html" method="post">
+            <div class="form-group">
+                <label for="apSelect">WiFi Network</label>
+                <div class="scan-area" id="scanArea">
+                    <div class="scan-status" id="scanStatus">
+                        <div class="scan-spinner"></div>
+                        <span>Scanning for networks...</span>
+                    </div>
+                    <div class="input-wrap combo-wrap" id="comboWrap" style="display:none;">
+                        <input type="text" class="combo-input" id="comboInput" name="ssid"
+                               placeholder="Select or type SSID" autocomplete="off">
+                        <div class="combo-arrow" id="comboArrow">
+                            <svg viewBox="0 0 12 8"><path d="M1 1l5 5 5-5" stroke="%23ffffff88" stroke-width="1.5" fill="none" stroke-linecap="round"/></svg>
+                        </div>
+                        <div class="combo-dropdown" id="comboDropdown"></div>
+                    </div>
+                    <div class="scan-error" id="scanError" style="display:none;">
+                        <span>Scan failed</span><br>
+                        <span class="scan-retry" id="scanRetry">Tap to retry</span>
+                    </div>
+                </div>
+            </div>
+            <div class="form-group" id="pwdGroup">
+                <label for="password">Password</label>
+                <div class="input-wrap">
+                    <input type="password" id="password" name="password"
+                           placeholder="Enter password" required
+                           autocomplete="current-password">
+                    <svg class="input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <rect x="3" y="11" width="18" height="11" rx="2"/>
+                        <path d="M7 11V7a5 5 0 0110 0v4"/>
+                        <circle cx="12" cy="16" r="1"/>
+                    </svg>
+                </div>
+            </div>
+            <label class="show-pwd" id="showPwdLabel">
+                <input type="checkbox" id="showPassword">
+                <span class="toggle" id="toggleKnob"></span>
+                <span>Show password</span>
+            </label>
+            <button type="submit" class="btn" id="submitBtn">
+                <span id="btnText">Connect</span>
+            </button>
+        </form>
+    </div>
+    <div class="card-footer">
+        powered by <span class="name">ArtInChip</span>
+    </div>
+</div>
+
+<script>
+(function() {
+    // ── Particles ──
+    var p = document.getElementById('particles');
+    for (var i = 0; i < 30; i++) {
+        var el = document.createElement('div');
+        el.className = 'particle';
+        el.style.left = Math.random() * 100 + '%';
+        el.style.animationDuration = (6 + Math.random() * 12) + 's';
+        el.style.animationDelay = Math.random() * 10 + 's';
+        if (Math.random() > .5) el.style.background = 'var(--accent2)';
+        p.appendChild(el);
+    }
+
+    // ── Toggle ──
+    var toggleKnob = document.getElementById('toggleKnob');
+    var showPwdCheck = document.getElementById('showPassword');
+    var pwdInput = document.getElementById('password');
+    var submitBtn = document.getElementById('submitBtn');
+
+    function validateForm() {
+        // Open network (password hidden) — always allow connect
+        if (pwdGroup && pwdGroup.style.display === 'none') {
+            submitBtn.disabled = false;
+            return;
+        }
+        // Secure network or manual entry — require 8+ char password
+        submitBtn.disabled = (pwdInput.value.length < 8);
+    }
+
+    document.getElementById('showPwdLabel').addEventListener('click', function(e) {
+        showPwdCheck.checked = !showPwdCheck.checked;
+        if (showPwdCheck.checked) {
+            toggleKnob.classList.add('on');
+            pwdInput.type = 'text';
+        } else {
+            toggleKnob.classList.remove('on');
+            pwdInput.type = 'password';
+        }
+    });
+
+    // ── Password validation (WPA2 requires 8+ chars) ──
+    pwdInput.addEventListener('input', validateForm);
+    // Disable Connect initially (password is empty)
+    submitBtn.disabled = true;
+
+    // ── Submit (via fetch to avoid blank page during POST) ──
+    document.getElementById('wifiForm').addEventListener('submit', function(e) {
+        e.preventDefault();
+        var btn = document.getElementById('submitBtn');
+        var txt = document.getElementById('btnText');
+        btn.classList.add('loading');
+        txt.textContent = 'Connecting...';
+        btn.disabled = true;
+
+        var body = 'ssid=' + encodeURIComponent(comboInput.value.trim()) +
+                   '&password=' + encodeURIComponent(pwdInput.value);
+
+        // The AP link can drop for a second or two while the phone roams
+        // in power save; retry the POST instead of failing the whole setup.
+        function postCredentials(attempt) {
+            fetch('/index.html', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: body
+            }).then(function(res) {
+                return res.text();
+            }).then(function(html) {
+                document.open();
+                document.write(html);
+                document.close();
+            }).catch(function() {
+                if (attempt < 4) {
+                    setTimeout(function() { postCredentials(attempt + 1); }, 1200);
+                    return;
+                }
+                txt.textContent = 'Connect Failed';
+                btn.classList.remove('loading');
+                btn.disabled = false;
+            });
+        }
+
+        postCredentials(1);
+    });
+
+    // ── AP Scan Combobox ──
+    var scanArea   = document.getElementById('scanArea');
+    var scanStatus = document.getElementById('scanStatus');
+    var comboWrap  = document.getElementById('comboWrap');
+    var comboInput = document.getElementById('comboInput');
+    var comboArrow = document.getElementById('comboArrow');
+    var comboDrop  = document.getElementById('comboDropdown');
+    var scanError  = document.getElementById('scanError');
+    var scanRetry  = document.getElementById('scanRetry');
+    var pwdGroup   = document.getElementById('pwdGroup');
+    var MAX_AP = 8;
+    var apList = [];     // current full AP list (deduped + sorted)
+    var secureMap = {};
+
+    function updatePasswordVisibility() {
+        var ssid = comboInput.value.trim();
+        if (!ssid) return;
+        var sec = secureMap[ssid];
+        if (sec === 0) {
+            pwdGroup.style.display = 'none';
+            pwdInput.value = '';
+        } else {
+            pwdGroup.style.display = '';
+        }
+        validateForm();
+    }
+
+    function showDropdown() {
+        comboDrop.classList.add('show');
+        comboArrow.classList.add('open');
+        filterDropdown(comboInput.value.trim());
+    }
+
+    function hideDropdown() {
+        comboDrop.classList.remove('show');
+        comboArrow.classList.remove('open');
+    }
+
+    function filterDropdown(query) {
+        var q = query.toLowerCase();
+        var html = '';
+        var count = 0;
+        for (var i = 0; i < apList.length; i++) {
+            if (!q || apList[i].s.toLowerCase().indexOf(q) !== -1) {
+                html += '<div class="combo-item" data-ssid="' + escapeAttr(apList[i].s) + '">' +
+                        escapeHtml(apList[i].s) + '</div>';
+                count++;
+            }
+        }
+        if (count === 0) {
+            html = '<div class="combo-empty">No matching networks</div>';
+        }
+        comboDrop.innerHTML = html;
+
+        // Click handler for items
+        var items = comboDrop.querySelectorAll('.combo-item');
+        for (var j = 0; j < items.length; j++) {
+            items[j].addEventListener('click', function() {
+                comboInput.value = this.getAttribute('data-ssid');
+                hideDropdown();
+                updatePasswordVisibility();
+            });
+        }
+    }
+
+    function escapeAttr(s) {
+        return s.replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    }
+
+    function escapeHtml(s) {
+        var d = document.createElement('div');
+        d.appendChild(document.createTextNode(s));
+        return d.innerHTML;
+    }
+
+    function dedupSort(aps, limit) {
+        var seen = {};
+        var uniq = [];
+        for (var i = 0; i < aps.length; i++) {
+            if (!seen[aps[i].s]) {
+                seen[aps[i].s] = true;
+                uniq.push(aps[i]);
+            }
+        }
+        var saved = [], other = [];
+        for (var i = 0; i < uniq.length; i++) {
+            if (uniq[i].saved) saved.push(uniq[i]);
+            else other.push(uniq[i]);
+        }
+        saved.sort(function(a, b) { return b.sg - a.sg; });
+        other.sort(function(a, b) { return b.sg - a.sg; });
+        var result = saved.slice(0, limit);
+        for (var i = 0; i < other.length && result.length < limit; i++)
+            result.push(other[i]);
+        return result;
+    }
+
+    function updateApData(aps) {
+        if (!aps || aps.length === 0) return;
+        apList = dedupSort(aps, MAX_AP);
+        secureMap = {};
+        for (var i = 0; i < apList.length; i++)
+            secureMap[apList[i].s] = apList[i].sec;
+        // Refresh dropdown if open
+        if (comboDrop.classList.contains('show'))
+            filterDropdown(comboInput.value.trim());
+    }
+
+    function doScan() {
+        // Show the input immediately, don't wait for scan results
+        scanArea.style.display = 'block';
+        scanStatus.style.display = 'none';
+        comboWrap.style.display = '';
+        scanError.style.display = 'none';
+
+        // Kick off scan in background — results arrive via silentRefresh
+        fetch('/scan').then(function(res) {
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            return res.json();
+        }).then(function(data) {
+            updateApData(data);
+            if (apList.length > 0)
+                scanStatus.style.display = 'none';
+        }).catch(function() {});
+    }
+
+    // ── Event handlers ──
+    comboInput.addEventListener('focus', function() {
+        if (comboDrop.classList.contains('show')) return;
+        showDropdown();
+    });
+
+    comboInput.addEventListener('input', function() {
+        if (!comboDrop.classList.contains('show'))
+            showDropdown();
+        else
+            filterDropdown(comboInput.value.trim());
+        updatePasswordVisibility();
+    });
+
+    comboArrow.addEventListener('click', function(e) {
+        e.stopPropagation();
+        if (comboDrop.classList.contains('show'))
+            hideDropdown();
+        else
+            showDropdown();
+    });
+
+    // Click outside closes dropdown
+    document.addEventListener('click', function(e) {
+        if (!comboWrap.contains(e.target))
+            hideDropdown();
+    });
+
+    scanRetry.addEventListener('click', doScan);
+
+    // ── Periodic silent refresh ──
+    function silentRefresh() {
+        fetch('/scan').then(function(res) {
+            if (!res.ok) return;
+            return res.json();
+        }).then(function(data) {
+            if (!data || data.length === 0) return;
+            apList = dedupSort(data, MAX_AP);
+            secureMap = {};
+            for (var i = 0; i < apList.length; i++)
+                secureMap[apList[i].s] = apList[i].sec;
+            scanStatus.style.display = 'none';
+            // Refresh dropdown if open
+            if (comboDrop.classList.contains('show'))
+                filterDropdown(comboInput.value.trim());
+        }).catch(function() {});
+    }
+
+    // Start scan on page load, then refresh every 5 seconds
+    doScan();
+    setInterval(silentRefresh, 5000);
+})();
+</script>
+</body>
+</html>

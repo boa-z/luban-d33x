@@ -1,0 +1,26 @@
+config BR2_PACKAGE_AIC_QT5_DEMO
+	bool "aic-qt5-demo"
+	default n
+
+	depends on BR2_PACKAGE_QT5_X_AVAILABLE
+	select BR2_PACKAGE_AIC_MPP
+	select BR2_PACKAGE_AIC_MPP_HLS_DEMUXER
+	select BR2_PACKAGE_AIC_MPP_AAC_DECODER
+	select BR2_PACKAGE_WIFI_HTTP_CONFIG
+	select BR2_PACKAGE_QT5BASE_GUI
+	select BR2_PACKAGE_QT5BASE_WIDGETS
+	select BR2_PACKAGE_QT5_PLUGINS
+	select BR2_PACKAGE_QT5_PLUGINS_AICDISPLAY
+	help
+	  ArtInChip aic1611 Qt5 showcase demo.
+
+	  A Qt Widgets application that presents the SoC capabilities:
+	  ArtVG 2.5D vector graphics, H.264 hardware video playback,
+	  hardware JPEG/PNG decoding and live system telemetry.
+
+	  Requires Qt 5.15: pick "Qt 5.x.x" in the Qt version choice (the
+	  demo does not build against Qt 5.7), and turn lvgl-ui off -- both
+	  drive the same display and input.
+
+	  Run on target:
+	    QT_QPA_PLATFORM=aicdisplay /usr/local/aic-qt5-demo/aic-qt5-demo

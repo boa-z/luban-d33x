@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AIC-Qt5-Demo - Connection Failed</title>
+    <style>
+        :root {
+            --bg-deep: #0a0a1a;
+            --accent: #00d4ff;
+            --accent2: #7b2fff;
+            --danger: #ff3d71;
+            --surface: rgba(255,255,255,.06);
+            --text: #e8e8f0;
+            --text-dim: rgba(255,255,255,.45);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: var(--bg-deep);
+            min-height: 100vh;
+            display: flex; justify-content: center; align-items: center;
+            padding: 20px; overflow: hidden;
+        }
+
+        .bg-mesh {
+            position: fixed; inset: 0; z-index: 0;
+            background:
+                radial-gradient(ellipse 80% 60% at 30% 20%, rgba(255,61,113,.08) 0%, transparent 60%),
+                radial-gradient(ellipse 60% 80% at 70% 80%, rgba(123,47,255,.06) 0%, transparent 60%),
+                radial-gradient(ellipse 50% 50% at 50% 50%, rgba(255,255,255,.02) 0%, transparent 70%);
+        }
+
+        .card {
+            position: relative; z-index: 1;
+            background: rgba(255,255,255,.04);
+            backdrop-filter: blur(24px);
+            -webkit-backdrop-filter: blur(24px);
+            border: 1px solid rgba(255,255,255,.08);
+            border-radius: 24px;
+            width: 100%; max-width: 400px;
+            padding: 48px 32px 32px;
+            text-align: center;
+            animation: cardIn .5s ease-out;
+        }
+        @keyframes cardIn {
+            from { opacity: 0; transform: translateY(30px) scale(.96); }
+            to   { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        /* ── Warning icon ── */
+        .warn-wrap {
+            width: 88px; height: 88px;
+            margin: 0 auto 28px;
+            position: relative;
+        }
+        .warn-ring {
+            position: absolute; inset: 0;
+            border-radius: 50%;
+            border: 3px solid var(--danger);
+            opacity: .12;
+            animation: warnPulse 2s ease-in-out infinite;
+        }
+        @keyframes warnPulse {
+            0%, 100% { transform: scale(1); opacity: .08; }
+            50%      { transform: scale(1.12); opacity: .20; }
+        }
+        .warn-inner {
+            position: absolute; inset: 6px;
+            border-radius: 50%;
+            background: rgba(255,61,113,.08);
+            display: flex; align-items: center; justify-content: center;
+        }
+        .warn-inner svg {
+            width: 36px; height: 36px;
+            animation: warnBounce .5s ease-out;
+        }
+        @keyframes warnBounce {
+            0%   { transform: scale(0) rotate(-15deg); }
+            60%  { transform: scale(1.15) rotate(3deg); }
+            100% { transform: scale(1) rotate(0); }
+        }
+        .warn-inner svg .exclaim-line {
+            stroke: var(--danger); stroke-width: 2.5; stroke-linecap: round;
+        }
+        .warn-dot {
+            position: absolute;
+            width: 10px; height: 10px;
+            background: var(--danger);
+            border-radius: 50%;
+            top: -4px; right: -2px;
+            animation: dotGlow 1.5s ease-in-out infinite;
+        }
+        @keyframes dotGlow {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(255,61,113,.4); }
+            50%      { box-shadow: 0 0 0 8px rgba(255,61,113,0); }
+        }
+
+        /* ── Text ── */
+        h1 {
+            font-size: 24px; color: var(--text); font-weight: 700;
+            margin-bottom: 8px;
+        }
+        .desc {
+            font-size: 14px; color: var(--text-dim);
+            line-height: 1.6; margin-bottom: 24px;
+        }
+
+        /* ── Hint list ── */
+        .hints {
+            text-align: left;
+            font-size: 13px; color: var(--text-dim);
+            padding: 16px 20px;
+            background: rgba(255,255,255,.03);
+            border: 1px solid rgba(255,255,255,.06);
+            border-radius: 14px;
+            margin-bottom: 28px;
+            line-height: 2;
+        }
+        .hints .label {
+            font-weight: 600; color: rgba(255,255,255,.55);
+            text-transform: uppercase; letter-spacing: 1.5px;
+            font-size: 11px; margin-bottom: 4px;
+        }
+        .hints li {
+            margin-left: 18px;
+        }
+        .hints li::marker { color: var(--danger); }
+
+        /* ── Button ── */
+        .btn {
+            display: inline-block; width: 100%;
+            padding: 15px; font-size: 15px; font-weight: 700;
+            border: none; border-radius: 14px; cursor: pointer;
+            text-decoration: none;
+            background: linear-gradient(135deg, var(--accent), var(--accent2));
+            color: #fff; letter-spacing: 1px;
+            box-shadow: 0 4px 24px rgba(0,212,255,.25);
+            transition: transform .2s, box-shadow .3s;
+        }
+        .btn:hover { box-shadow: 0 6px 32px rgba(0,212,255,.40); }
+        .btn:active { transform: scale(.97); }
+
+        /* ── Brand ── */
+        .brand {
+            margin-top: 24px;
+            font-size: 11px; color: var(--text-dim);
+            letter-spacing: 1px;
+        }
+        .brand .name {
+            font-weight: 700;
+            background: linear-gradient(135deg, #00d4ff, #7b2fff);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+    </style>
+</head>
+<body>
+
+<div class="bg-mesh"></div>
+
+<div class="card">
+    <div class="warn-wrap">
+        <div class="warn-ring"></div>
+        <div class="warn-dot"></div>
+        <div class="warn-inner">
+            <svg viewBox="0 0 24 24">
+                <line class="exclaim-line" x1="12" y1="5" x2="12" y2="14"/>
+                <circle cx="12" cy="18" r="1.2" fill="#ff3d71" stroke="none"/>
+            </svg>
+        </div>
+    </div>
+
+    <h1>Connection Failed</h1>
+    <p class="desc" id="failDesc">Unable to connect to the wireless network.</p>
+
+    <div class="hints" id="failHints">
+        <div class="label">Please check</div>
+        <ul>
+            <li>Network name (SSID) is correct</li>
+            <li>Password is entered correctly</li>
+            <li>The Wi-Fi network is within range</li>
+        </ul>
+    </div>
+
+    <a href="/index.html" class="btn">Try Again</a>
+
+    <div class="brand">powered by <span class="name">ArtInChip</span></div>
+</div>
+
+<script>
+(function() {
+    var reason = window.__failReason || 'timeout';
+    var desc = document.getElementById('failDesc');
+    var hints = document.getElementById('failHints');
+    var label = hints.querySelector('.label');
+    var list = hints.querySelector('ul');
+
+    var messages = {
+        'auth_failed': {
+            desc: 'Incorrect password or the AP rejected the connection.',
+            hints: ['Password is case-sensitive', 'Check if the password has changed', 'Try re-entering the password']
+        },
+        'ap_not_found': {
+            desc: 'The specified Wi-Fi network was not found.',
+            hints: ['Check the SSID spelling', 'Make sure the AP is powered on', 'Move the device closer to the AP']
+        },
+        'assoc_rejected': {
+            desc: 'The Wi-Fi network refused the association request.',
+            hints: ['Check if MAC filtering is enabled on the AP', 'Verify the AP allows new connections', 'Try restarting the AP']
+        },
+        'timeout': {
+            desc: 'Connection timed out. No response from the Wi-Fi network.',
+            hints: ['Check that the AP is within range', 'Verify the password is correct', 'Try restarting the AP']
+        }
+    };
+
+    var info = messages[reason] || messages['timeout'];
+    desc.textContent = info.desc;
+    label.textContent = 'Suggestions';
+    list.innerHTML = '';
+    for (var i = 0; i < info.hints.length; i++) {
+        var li = document.createElement('li');
+        li.textContent = info.hints[i];
+        list.appendChild(li);
+    }
+})();
+</script>
+</body>
+</html>

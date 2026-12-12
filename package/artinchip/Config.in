@@ -4,6 +4,7 @@ source package/artinchip/openssl-hwengine/Config.in
 source package/artinchip/aic-authorization/Config.in
 source package/artinchip/aic-mpp/Config.in
 source package/artinchip/qt5-plugins/Config.in
+source package/artinchip/aic-qt5-demo/Config.in
 source package/artinchip/aic-logo/Config.in
 source package/artinchip/libuserid/Config.in
 source package/artinchip/gst1-plugins-aic/Config.in
@@ -13,6 +14,7 @@ source package/artinchip/wifimanager/Config.in
 source package/artinchip/p2p_auto/Config.in
 source package/artinchip/wifi_p2p_config/Config.in
 source package/artinchip/wifi_ap_config/Config.in
+source package/artinchip/wifi_http_config/Config.in
 source package/artinchip/http-wificonfig/Config.in
 source package/artinchip/selfie/Config.in
 source package/artinchip/rpmsg_rsh/Config.in

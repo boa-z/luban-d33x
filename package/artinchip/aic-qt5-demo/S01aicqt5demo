@@ -1,0 +1,46 @@
+#!/bin/sh
+#
+# Start the ArtInChip Qt5 showcase demo.
+#
+# Runs as S01, right after S00display: mpp_disp_server holds the DRM
+# master there and the aicdisplay plugin commits through it, so this
+# must not start any earlier.  Staying near the front skips the mdev
+# coldplug and the rest of the rcS sequence, which used to delay the
+# first frame by seconds.
+#
+
+DAEMON="/usr/local/aic-qt5-demo/aic-qt5-demo"
+
+case "$1" in
+	start)
+		printf "Starting aic-qt5-demo: "
+		# Wait for the DRM node exposed by the display driver.
+		for i in $(seq 1 25); do
+			[ -e /dev/dri/card0 ] && break
+			usleep 200000
+		done
+		if [ ! -x "$DAEMON" ]; then
+			echo "SKIP (binary not installed)"
+			exit 0
+		fi
+		export QT_QPA_PLATFORM=aicdisplay
+		export LD_LIBRARY_PATH=/usr/local/lib:$LD_LIBRARY_PATH
+		$DAEMON > /dev/console 2>&1 &
+		echo "OK"
+		;;
+	stop)
+		printf "Stopping aic-qt5-demo: "
+		killall aic-qt5-demo 2>/dev/null
+		echo "OK"
+		;;
+	restart|reload)
+		"$0" stop
+		"$0" start
+		;;
+	*)
+		echo "Usage: $0 {start|stop|restart}"
+		exit 1
+		;;
+esac
+
+exit 0

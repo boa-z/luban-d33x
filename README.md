@@ -1,118 +1,41 @@
-# Luban SDK
+Luban SDK仓库是一个针对ArtInChip平台优化的编译框架，基于Buildroot的优秀架构并在此基础上进行了必要的重组和改进。它具有简化的芯片架构和平台、精简的软件包、优化的系统配置、改进的源码管理、预编译二进制包的支持、源码改动自动检测机制以及灵活的文件系统镜像制作功能。Luban SDK的设计注重模块化、自动化、性能、用户友好性和定制化，旨在为用户提供一个高效、易用且功能丰富的编译环境。
 
-匠芯创（ArtInChip）Linux SDK，基于 Buildroot 系统深度定制和优化，支持 OpenSBI + U-Boot + Linux-5.10/6.6 启动链。
+通过这个仓库，匠芯创科技期望与全球开发者共同打造一个功能丰富、易于使用的嵌入式开发生态，推动技术的创新与发展。
 
-## 架构概览
+# 架构与设计介绍
+Luban SDK遵循模块化和分层的设计原则，整体架构分为驱动层、中间件层、应用层三个层次：
+	
+- 驱动层: 提供对底层硬件的直接操作，包括GPIO、UART、SPI、I2C等硬件驱动。
+- 中间件层: 包含各种通信协议栈、文件系统、加密算法等独立于硬件的中间件模块。
+- 应用层: 提供具体应用场景下的示例代码和API接口，方便开发者快速实现定制化功能。
 
-### 启动链层级
+# 功能与特性
+- 精简架构和平台支持：Luban SDK删除了与ArtInChip无关的芯片架构和平台，只保留了必要的架构，简化了配置过程。
+- 优化软件包管理：仅保留对ArtInChip平台有用的必要软件包，去除了与业务无关的软件包，从而提高编译速度并专注于满足ArtInChip的应用需求。
+- 系统配置优化：对系统配置进行了精简和优化，仅保留对ArtInChip平台有用的设置，使使用更为简单。
+- 源码和编译结果分离：改进了源码管理方式，将源码和编译生成的结果分离，以符合开发习惯。
+- 预编译二进制包的支持：引入预编译的二进制包来替代常用的开源软件包，减少了SDK编译时间。
+- 自动化源码改动检测：增加了源码改动自动检测机制，在执行make all时自动检测任意包的改动，并自动执行相应的重建操作，无需手动干预。
+- 灵活的文件系统镜像制作：提供了方便的功能支持，用于制作各种定制化的文件系统镜像。
 
-```
-┌─────────────────────────────────────────────────────┐
-│ OpenSBI (source/opensbi/)                           │
-│   RISC-V S-mode 固件，提供 SBI 接口                    │
-├─────────────────────────────────────────────────────┤
-│ U-Boot (source/uboot-2021.10/)                      │
-│   Bootloader，负责硬件初始化、加载内核                   │
-├─────────────────────────────────────────────────────┤
-│ Linux Kernel (source/linux-5.10/6.6)                │
-│   Linux-5.10/6.6 内核，含 AIC 自研驱动                 │
-├─────────────────────────────────────────────────────┤
-│ Rootfs (package/)                                   │
-│   构建的根文件系统，含自研中间件和测试程序                  │
-└─────────────────────────────────────────────────────┘
-```
+综上所述，Luban SDK通过精简和优化配置、管理源码、支持预编译包、自动检测源码改动以及提供灵活的文件系统镜像制作功能，旨在简化开发流程，提高编译效率，并更好地满足ArtInChip平台的特定需求。
 
-### AIC 驱动架构
+# 使用前提条件
+- 开发环境: 开发者需要具备基本的嵌入式开发环境，包括编译器、IDE等。
+- 硬件平台: 根据目标项目需求，选择合适的MCU或SoC开发板。
+- 基础知识: 熟悉C/C++编程语言，了解基础的硬件接口和嵌入式系统开发。
 
-AIC 驱动遵循 Linux 内核子系统规范，分布在不同子系统目录中。
-下面是部分驱动的目录：
+# 授权与使用条件
+Luban SDK为开源项目，遵循相关开源协议，授权任何个人和组织使用、复制、修改、合并和分发。但在对SDK进行修改和衍生时，必须保留原作者的版权信息，并在衍生作品中声明更改的部分及原作者信息。
 
-```
-Linux Kernel
-  ├── drivers/crypto/artinchip/      ← 加密引擎
-  ├── drivers/clk/artinchip/         ← 时钟框架
-  ├── drivers/gpu/drm/artinchip/     ← DRM 显示（DSS/UD）
-  ├── drivers/pinctrl/artinchip/     ← 引脚复用
-  ├── drivers/phy/artinchip/         ← MIPI D-PHY
-  ├── drivers/media/platform/artinchip/ ← CSI/DSI/DVP/DIT
-  ├── drivers/net/ethernet/artinchip/ ← 以太网
-  ├── drivers/net/can/artinchip/     ← CAN
-  ├── drivers/video/artinchip/       ← DE/GE/VE/JPEG/ArtVG
-  └── sound/soc/artinchip/           ← 音频
-```
+# 文档和资源
+本仓库不仅提供了Luban SDK 的安装和配置指南，还包含了丰富的示例代码、开发教程和API参考文档，帮助开发者快速上手并充分利用SDK的功能。
+
+Luban SDK 的文档请参考 doc 目录，或者到文档仓库下载：https://gitee.com/artinchip/docs.git，是广东匠芯创科技有限公司对技术透明性和开放性承诺的体现，旨在为全球的开发者和工程师提供一个可靠的资源中心，以支持他们在各种硬件平台上的创新和产品开发。
+
+# 参与与贡献
+匠芯创科技鼓励开发者积极参与项目，贡献代码或提供改进建议。请咨询仓库管理员，了解具体的贡献流程和要求。
 
 
-## 构建简介
 
-### 方式一：常规 make 命令
 
-```bash
-make list                           # 查看所有 defconfig
-make d211_demo128_nand_defconfig    # 选择配置
-make                                # 编译全部并生成镜像
-```
-
-### 方式二：OneStep 快捷命令
-
-```bash
-source tools/onestep.sh             # 初始化环境，一步直达命令
-lunch d211_demo128_nand_defconfig   # 选择配置
-m                                   # 编译全部并生成镜像
-```
-
-### 其他常用命令
-
-| 命令 | 说明 |
-|------|------|
-| `mm` | 编译当前路径所在的 package |
-| `me` | 打开 Buildroot 配置菜单 |
-| `km` | 打开 Linux 内核配置菜单 |
-| `um` | 打开 U-Boot 配置菜单 |
-| `make s` | 单独编译 OpenSBI |
-| `make u` | 单独编译 U-Boot |
-| `make k` | 单独编译 Linux 内核 |
-| `m` | 编译全部模块并生成最终镜像 |
-| `c` | 清理全部编译输出 |
-| `buildall` | 编译检查所有defconfig |
-| `rebuildall` | 先clean再build的方式，编译检查所有defconfig |
-| `h` | 查看所有可用命令 |
-
-编译输出位于 `output/` 目录，最终镜像在 `output/images/` 中。
-
-## 编码规范
-
-本 SDK 沿用 Linux/u-Boot 编码规范，详见：
-https://www.kernel.org/doc/html/latest/process/coding-style.html
-
-### Git 提交规范
-
- 提交的描述信息需要按照下面的格式进行
-
- - 全部使用英文
-  - _标题_： 模块名字：小于 50 字符的简述
-  - _内容_： 对所解决的问题的详细描述，最好包括背景，解决方法，以及其他有用的信息。
-  - _脚注_： 额外的提醒，比如一些不兼容等，需要特别注意的事项；解决的bug的链接等。
-  - _标题_ 与 _内容_ 之间应该要有一行空白
-  - _内容_ 与 _脚注_ 之间应该要有一行空白
-
-```
-HEADER: <Module>: <Short description>
-BLANK :
-BODY  : <Detail description about this commit>
-BLANK :
-FOOTER: <Addtional information>
-```
-
-## 文档索引
-
-- [AGENTS.md](AGENTS.md) — AI Agent 上下文文档
-- [CODEMAP.md](CODEMAP.md) — 源码文件地图
-- [CONTRIBUTING.md](CONTRIBUTING.md) — 开发流程 Checklist
-
-## 在线文档
-
-- SDK文档：https://aicdoc.artinchip.com/topics/sdk/luban-user-guide-luban.html
-
-## 版权
-
-Copyright (c) 2020-2026, ArtInChip Technology Co., Ltd

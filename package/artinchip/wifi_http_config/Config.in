@@ -1,0 +1,13 @@
+config BR2_PACKAGE_WIFI_HTTP_CONFIG
+	bool "wifi http config"
+	default n
+	select BR2_PACKAGE_HOSTAPD
+	select BR2_PACKAGE_WPA_SUPPLICANT
+	select BR2_PACKAGE_WPA_SUPPLICANT_WPA_CLIENT_SO
+	help
+	  WiFi configuration over a captive HTTP portal.
+
+	  The device raises a soft-AP next to the station interface and
+	  serves a setup page; a phone joins the AP, opens the page and
+	  hands the target credentials to the device. Also provides a
+	  small library to drive the portal and query the link state.

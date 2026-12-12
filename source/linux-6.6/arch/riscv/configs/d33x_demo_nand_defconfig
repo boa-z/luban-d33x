@@ -20,7 +20,6 @@ CONFIG_CHECKPOINT_RESTORE=y
 CONFIG_EXPERT=y
 CONFIG_PERF_EVENTS=y
 CONFIG_ARCH_ARTINCHIP=y
-CONFIG_MACH_D33X=y
 CONFIG_ERRATA_THEAD=y
 CONFIG_CMODEL_MEDLOW=y
 CONFIG_SMP=y
@@ -55,6 +54,7 @@ CONFIG_RFKILL_GPIO=y
 # CONFIG_ETHTOOL_NETLINK is not set
 CONFIG_DEVTMPFS=y
 CONFIG_DEVTMPFS_MOUNT=y
+CONFIG_EXTRA_FIRMWARE="aic_userconfig.txt fmacfw.bin fmacfwbt.bin fmacfw_8800m_custmsg.bin fmacfw_patch.bin fmacfw_rf.bin fw_adid.bin fw_adid_u03.bin fw_patch.bin fw_patch_u03.bin fw_patch_test.bin fw_patch_table.bin fw_patch_table_u03.bin aic_powerlimit_8800d80.txt aic_userconfig_8800d80.txt fmacfw_8800d80_h_u02.bin fmacfw_8800d80_h_u02_ipc.bin fmacfw_8800d80_u02.bin fmacfw_8800d80_u02_ipc.bin fmacfwbt_8800d80_h_u02.bin fmacfwbt_8800d80_u02.bin fw_adid_8800d80_u02.bin fw_patch_8800d80_u02.bin fw_patch_8800d80_u02_ext0.bin fw_patch_8800d80_u02_ext1.bin fw_patch_8800d80_u04.bin fw_patch_table_8800d80_u02.bin fw_patch_table_8800d80_u04.bin lmacfw_rf_8800d80_u02.bin aic_userconfig_8800d80.txt fmacfw_8800d80_h_u02.bin fw_adid_8800d80_u02.bin fw_patch_8800d80_u02.bin fw_patch_8800d80_u02_ext0.bin fw_patch_8800d80_u02_ext1.bin fw_patch_table_8800d80_u02.bin aic_powerlimit_8800d80n.txt aic_userconfig_8800d80n.txt fmacfw_btusb_8800d80n_u02.bin fmacfw_calib_8800d80n_u02.bin fmacfw_calib_8800d80n_u02c.bin fmacfw_cinit_8800d80n_u02.bin fmacfw_cinit_8800d80n_u02c.bin fmacfw_patch_8800d80n_u02.bin fmacfw_patch_8800d80n_u02c.bin fmacfw_patch_tbl_8800d80n_u02.bin fmacfw_patch_tbl_8800d80n_u02c.bin fw_adid_8800d80n_u02.bin fw_adid_8800d80n_u02c.bin fw_patch_8800d80n_rf_u02.bin fw_patch_8800d80n_rf_u02_ext0.bin fw_patch_8800d80n_rf_u02c.bin fw_patch_8800d80n_rf_u02c_ext0.bin fw_patch_8800d80n_u02.bin fw_patch_8800d80n_u02_ext0.bin fw_patch_8800d80n_u02c.bin fw_patch_8800d80n_u02c_ext0.bin fw_patch_table_8800d80n_rf_u02.bin fw_patch_table_8800d80n_rf_u02c.bin fw_patch_table_8800d80n_u02.bin fw_patch_table_8800d80n_u02c.bin lmacfw_rf_8800d80n.bin aic_powerlimit_8800d80x2.txt aic_userconfig_8800d80x2.txt fmacfw_8800d80x2.bin fw_adid_8800d80x2_u05.bin fw_patch_8800d80x2_u05.bin fw_patch_8800d80x2_u05_ext0.bin fw_patch_8800d80x2_u05_ext1.bin fw_patch_table_8800d80x2_u05.bin lmacfw_rf_8800d80x2.bin aic_powerlimit_8800dc.txt aic_powerlimit_8800dw.txt aic_userconfig_8800dc.txt aic_userconfig_8800dw.txt fmacfw_calib_8800dc_hbt_u02.bin fmacfw_calib_8800dc_h_u02.bin fmacfw_calib_8800dc_u02.bin fmacfw_patch_8800dc_hbt_u02.bin fmacfw_patch_8800dc_h_u02.bin fmacfw_patch_8800dc_ipc_u02.bin fmacfw_patch_8800dc_u02.bin fmacfw_patch_tbl_8800dc_hbt_u02.bin fmacfw_patch_tbl_8800dc_h_u02.bin fmacfw_patch_tbl_8800dc_ipc_u02.bin fmacfw_patch_tbl_8800dc_u02.bin fw_adid_8800dc_u02.bin fw_adid_8800dc_u02h.bin fw_patch_8800dc_u02.bin fw_patch_8800dc_u02_ext0.bin fw_patch_8800dc_u02h.bin fw_patch_table_8800dc_u02.bin fw_patch_table_8800dc_u02h.bin lmacfw_rf_8800dc.bin"
 CONFIG_MTD=y
 CONFIG_MTD_CMDLINE_PARTS=y
 CONFIG_MTD_SPI_NAND=y
@@ -82,51 +82,10 @@ CONFIG_SATA_AHCI_PLATFORM=y
 CONFIG_NETDEVICES=y
 CONFIG_NET_ARTINCHIP_MAC=y
 CONFIG_ARTINCHIP_MAC_V13=y
-# CONFIG_NET_VENDOR_ALACRITECH is not set
-# CONFIG_NET_VENDOR_AMAZON is not set
-# CONFIG_NET_VENDOR_AQUANTIA is not set
-# CONFIG_NET_VENDOR_ARC is not set
-# CONFIG_NET_VENDOR_ASIX is not set
-# CONFIG_NET_VENDOR_BROADCOM is not set
-# CONFIG_NET_VENDOR_CADENCE is not set
-# CONFIG_NET_VENDOR_CAVIUM is not set
-# CONFIG_NET_VENDOR_CORTINA is not set
-# CONFIG_NET_VENDOR_DAVICOM is not set
-# CONFIG_NET_VENDOR_ENGLEDER is not set
-# CONFIG_NET_VENDOR_EZCHIP is not set
-# CONFIG_NET_VENDOR_FUNGIBLE is not set
-# CONFIG_NET_VENDOR_GOOGLE is not set
-# CONFIG_NET_VENDOR_HUAWEI is not set
-# CONFIG_NET_VENDOR_INTEL is not set
-# CONFIG_NET_VENDOR_ADI is not set
-# CONFIG_NET_VENDOR_LITEX is not set
-# CONFIG_NET_VENDOR_MARVELL is not set
-# CONFIG_NET_VENDOR_MELLANOX is not set
-# CONFIG_NET_VENDOR_MICREL is not set
-# CONFIG_NET_VENDOR_MICROCHIP is not set
-# CONFIG_NET_VENDOR_MICROSEMI is not set
-# CONFIG_NET_VENDOR_MICROSOFT is not set
-# CONFIG_NET_VENDOR_NI is not set
-# CONFIG_NET_VENDOR_NATSEMI is not set
-# CONFIG_NET_VENDOR_NETRONOME is not set
-# CONFIG_NET_VENDOR_PENSANDO is not set
-# CONFIG_NET_VENDOR_QUALCOMM is not set
-# CONFIG_NET_VENDOR_RENESAS is not set
-# CONFIG_NET_VENDOR_ROCKER is not set
-# CONFIG_NET_VENDOR_SAMSUNG is not set
-# CONFIG_NET_VENDOR_SEEQ is not set
-# CONFIG_NET_VENDOR_SOLARFLARE is not set
-# CONFIG_NET_VENDOR_SOCIONEXT is not set
-# CONFIG_NET_VENDOR_STMICRO is not set
-# CONFIG_NET_VENDOR_SYNOPSYS is not set
-# CONFIG_NET_VENDOR_VERTEXCOM is not set
-# CONFIG_NET_VENDOR_VIA is not set
-# CONFIG_NET_VENDOR_WANGXUN is not set
-# CONFIG_NET_VENDOR_WIZNET is not set
-# CONFIG_NET_VENDOR_XILINX is not set
 CONFIG_ARTINCHIP_MCAN=y
 CONFIG_AIC_SDIO_WLAN_SUPPORT=y
 CONFIG_AIC8800_SDIO_WLAN_SUPPORT=y
+CONFIG_ONE_TXQ=y
 CONFIG_AIC8800_USE_FW_REQUEST=y
 CONFIG_INPUT_MOUSEDEV=y
 CONFIG_INPUT_EVDEV=y
@@ -231,8 +190,8 @@ CONFIG_BACKLIGHT_PWM=y
 CONFIG_BACKLIGHT_GPIO=y
 # CONFIG_VGA_CONSOLE is not set
 # CONFIG_FRAMEBUFFER_CONSOLE is not set
-CONFIG_ARTINCHIP_ARTVG=y
 CONFIG_ARTINCHIP_VE=y
+CONFIG_ARTINCHIP_ARTVG=y
 CONFIG_SOUND=y
 CONFIG_SND=y
 CONFIG_SND_SOC=y
