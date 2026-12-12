@@ -1,0 +1,123 @@
+#!/bin/sh
+#
+# Start test_lvgl....
+#
+
+
+DAEMON="/usr/local/bin/test_lvgl"
+PIDFILE=/var/run/test_lvgl.pid
+CALIB_PIDFILE=/var/run/test_lvgl_calib.pid
+TSLIB_CALIBFILE=/etc/pointercal
+
+LVGL_RTP_ENABLE=no
+[ -f /etc/lvgl.conf ] && . /etc/lvgl.conf
+
+boot_time() {
+	# gtc-base is a big-endian u32 property; the counter lives at +0x08
+	if [ -f /proc/device-tree/cpus/gtc-base ]; then
+		b=$(hexdump -v -e '4/1 "%02x"' /proc/device-tree/cpus/gtc-base)
+		REG=$(printf "0x%x" $((0x$b + 8)))
+	else
+		REG=0x19050008
+	fi
+	T=$(devmem $REG 2>/dev/null)
+	[ -n "$T" ] && printf "[lvgl] %s at %d.%03d sec (from Power-On-Reset)\n" \
+		"$1" $((T / 4000000)) $(((T % 4000000 + 2000) / 4000))
+}
+
+run_daemon() {
+	#PID=`$DAEMON > /dev/null 2>&1 & echo $!`
+	PID=`$DAEMON > /dev/console 2>&1 & echo $!`
+	if [ -z $PID ]; then
+		printf "Fail \n"
+	else
+		echo $PID >$PIDFILE
+		printf "OK \n"
+	fi
+}
+
+setup_tslib() {
+	export TSLIB_FBDEVICE=/dev/fb0
+	export POINTERCAL_CALIBFILE=/usr/etc/ts-calib.conf
+	export TSLIB_CONSOLEDEVICE=none
+	export TSLIB_TSDEVICE=/dev/input/event0
+	export TSLIB_PLUGINDIR=/usr/lib/ts
+	export TSLIB_CALIBFILE
+}
+
+calibrate_and_start() {
+	TS_PID=
+	trap 'kill $TS_PID 2>/dev/null; exit' HUP TERM INT
+	setup_tslib
+	/usr/bin/ts_calibrate &
+	TS_PID=$!
+	wait $TS_PID
+	if [ ! -s "$TSLIB_CALIBFILE" ]; then
+		rm -f "$CALIB_PIDFILE"
+		exit 1
+	fi
+	sync
+	run_daemon
+	rm -f "$CALIB_PIDFILE"
+}
+
+start() {
+	printf "Starting test_lvgl: "
+	[ -f /etc/lvgl_boot_time ] && boot_time "S05lvgl start"
+	rm -f "$CALIB_PIDFILE"
+
+	if [ "$LVGL_RTP_ENABLE" = "yes" ] && [ ! -s "$TSLIB_CALIBFILE" ]; then
+		calibrate_and_start &
+		echo $! > "$CALIB_PIDFILE"
+		printf "calibrating\n"
+		return
+	fi
+
+	if [ "$LVGL_RTP_ENABLE" = "yes" ]; then
+		setup_tslib
+	fi
+
+	run_daemon
+}
+
+stop() {
+	printf "Stopping test_lvgl: "
+	stopped=no
+
+	if [ -f "$CALIB_PIDFILE" ]; then
+		kill -HUP "$(cat "$CALIB_PIDFILE")" 2>/dev/null
+		rm -f "$CALIB_PIDFILE"
+		stopped=yes
+	fi
+
+	if [ -f "$PIDFILE" ]; then
+		PID=$(cat "$PIDFILE")
+		kill -HUP "$PID" 2>/dev/null
+		rm -f "$PIDFILE"
+		stopped=yes
+	fi
+
+	if [ "$stopped" = "yes" ]; then
+		printf "OK \n"
+	else
+		printf "pidfile not found \n"
+	fi
+}
+
+case "$1" in
+	start)
+		start
+		;;
+	stop)
+		stop
+		;;
+	restart|reload)
+		stop
+		start
+		;;
+	*)
+	echo "Usage: $0 {start|stop|restart}"
+	exit 1
+esac
+
+exit $?

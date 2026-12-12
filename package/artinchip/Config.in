@@ -1,0 +1,60 @@
+menu "ArtInChip packages"
+
+source package/artinchip/openssl-hwengine/Config.in
+source package/artinchip/aic-authorization/Config.in
+source package/artinchip/aic-mpp/Config.in
+source package/artinchip/qt5-plugins/Config.in
+source package/artinchip/aic-logo/Config.in
+source package/artinchip/libuserid/Config.in
+source package/artinchip/gst1-plugins-aic/Config.in
+source package/artinchip/lvgl-ui/Config.in
+source package/artinchip/aic-mem/Config.in
+source package/artinchip/wifimanager/Config.in
+source package/artinchip/p2p_auto/Config.in
+source package/artinchip/wifi_p2p_config/Config.in
+source package/artinchip/wifi_ap_config/Config.in
+source package/artinchip/http-wificonfig/Config.in
+source package/artinchip/selfie/Config.in
+source package/artinchip/rpmsg_rsh/Config.in
+
+source package/artinchip/ai/Config.in
+
+menu "Sample code"
+	source package/artinchip/test-mtop/Config.in
+	source package/artinchip/test-ce/Config.in
+	source package/artinchip/test-dma-buf/Config.in
+	source package/artinchip/test-dit/Config.in
+	source package/artinchip/test-dvp/Config.in
+	source package/artinchip/test-vin/Config.in
+	source package/artinchip/test-fb/Config.in
+	source package/artinchip/test-touchscreen/Config.in
+	source package/artinchip/test-uart/Config.in
+	source package/artinchip/test-watchdog/Config.in
+	source package/artinchip/test-libmad/Config.in
+	source package/artinchip/test-clock/Config.in
+	source package/artinchip/test-keyadc/Config.in
+	source package/artinchip/test-battery/Config.in
+	source package/artinchip/reg-dump/Config.in
+	source package/artinchip/test-gpio/Config.in
+	source package/artinchip/test-gpt/Config.in
+	source package/artinchip/test-can/Config.in
+	source package/artinchip/test-eth/Config.in
+	source package/artinchip/test-audio/Config.in
+	source package/artinchip/test-blkdev/Config.in
+	source package/artinchip/test-i2s/Config.in
+	source package/artinchip/test-mbox/Config.in
+	source package/artinchip/test-tp2825/Config.in
+	source package/artinchip/test-pm-mbox/Config.in
+	source package/artinchip/test-coredump/Config.in
+	source package/artinchip/test-rtc/Config.in
+	source package/artinchip/test-sai-loopback/Config.in
+	source package/artinchip/test-sdmc/Config.in
+	source package/artinchip/test-key-suspend/Config.in
+	source package/artinchip/test-mtd-speed/Config.in
+	source package/artinchip/test-qt5-plugins/Config.in
+endmenu
+
+menu "Launchers"
+	source package/artinchip/qtlauncher/Config.in
+endmenu
+endmenu

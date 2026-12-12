@@ -1,0 +1,67 @@
+menuconfig BR2_PACKAGE_OPENCV5
+	bool "opencv5"
+	depends on BR2_riscv
+	depends on BR2_TOOLCHAIN_GCC_AT_LEAST_13
+	help
+	  OpenCV 5.0.0 built as a static test package to verify the
+	  RISC-V Vector 1.0 (RVV 1.0) application support through the
+	  hal/riscv-rvv implementation (RVV intrinsics based).
+
+	  By default the build is fully static (BUILD_SHARED_LIBS=OFF
+	  and -static linker flag), the test binaries opencv_test_* are
+	  self-contained and can be copied/run anywhere on the board.
+
+	  By default only opencv_test_* binaries are installed to the
+	  target, the static libraries and headers are removed after
+	  install. Select BR2_PACKAGE_OPENCV5_SDK_LIBS to build shared
+	  libraries that applications can link against.
+
+	  https://opencv.org/
+
+if BR2_PACKAGE_OPENCV5
+
+config BR2_PACKAGE_OPENCV5_SDK_LIBS
+	bool "install shared libraries for applications"
+	help
+	  Build OpenCV as shared libraries. The libraries, headers and
+	  CMake files are installed to staging, and the libraries are
+	  kept on the target, so that other packages can link against
+	  OpenCV.
+
+	  Packages that use OpenCV select this option. When it is not
+	  selected, opencv5 stays the static test package.
+
+config BR2_PACKAGE_OPENCV5_BUILD_TESTS
+	bool "build and install test binaries"
+	default y
+	help
+	  Build the opencv_test_* test suites and install them to
+	  /usr/bin.
+
+	  On the board, run e.g.:
+
+	    export OPENCV_TEST_DATA_PATH=/mnt/udisk/opencv_extra/testdata/
+	    opencv_test_core
+
+	  The test data is provided by the opencv_extra project
+	  (https://github.com/opencv/opencv_extra, tag 5.0.0), it is
+	  too large to fit in the rootfs, please provide it via
+	  SD card / USB storage / NFS.
+
+config BR2_PACKAGE_OPENCV5_RVV_FP16
+	bool "enable RISC-V FP16 (Zvfh) support"
+	depends on BR2_PACKAGE_OPENCV5_BUILD_TESTS
+	help
+	  Build OpenCV with the RISC-V half-precision (Zvfh) support,
+	  CPU_BASELINE is set to "RVV;RVV_ZVFH" and the whole library
+	  is compiled with -march=rv64gcv_zvfh.
+
+	  This makes the hal_intrin128.float16x8_FP16 test really
+	  execute the RVV FP16 intrinsics instead of being skipped.
+
+	  Warning: the target CPU must implement the Zvfh extension
+	  (check the "riscv,isa" property of the device tree and the
+	  actual hardware), otherwise the binaries will crash with an
+	  illegal instruction trap.
+
+endif

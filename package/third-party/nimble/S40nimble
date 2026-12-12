@@ -1,0 +1,137 @@
+#!/bin/sh
+#
+# Start the NimBLE HCI host on the configured serial port.
+#
+# This is the NimBLE host talking to an external controller (AIC8800) over an
+# H4 UART link. It does not use BlueZ, and it takes exclusive ownership of the
+# controller, so it must not run alongside bluetoothd on the same port.
+#
+
+# Which binary to run. Every sample implements the same bring-up, so this is a
+# packaging question rather than a code one: nimble.mk writes the sample that
+# was actually built into /etc/default/nimble, and the default below only
+# applies when that file does not say (an image built before samples became
+# selectable, or a hand-written config).
+NIMBLE_DAEMON="nimble-demo"
+
+# Where the daemon's stdout and stderr go. The system console by default, so
+# every printf and every NimBLE log line shows up on the serial port as it
+# happens. Set it to a path to keep a file instead -- note that /var/log is a
+# symlink to /tmp (a tmpfs) on this image, so a file there does not survive a
+# reboot.
+NIMBLE_OUT="/dev/console"
+
+# HCI port and baud rate. Leave empty to fall back to whatever the binary was
+# compiled with (BR2_PACKAGE_NIMBLE_HCI_UART_DEV / _BAUD). Passed through the
+# environment rather than argv so that setting only one of them still works.
+NIMBLE_HCI_UART_DEV=""
+NIMBLE_HCI_UART_BAUD=""
+
+# Log threshold for the NimBLE host: debug | info | warn | error | critical |
+# none, or 0..4 (debug=0). Leave empty to use whatever the binary was compiled
+# with (BR2_PACKAGE_NIMBLE_LOG_LEVEL, "info" by default).
+NIMBLE_LOG_LEVEL=""
+
+# Off unless the config file below turns it on. rcS runs this script as
+# `S40nimble start`, indistinguishable from a manual `S40nimble start`, so this
+# gates the service entirely rather than just the boot-time start. To run the
+# sample by hand, execute its binary directly.
+NIMBLE_START="no"
+
+# Named after the package, not after the daemon: the config ships as
+# /etc/default/nimble, and deriving the path from the daemon name silently
+# looked for a file that never existed.
+NIMBLE_DEFAULTS="/etc/default/nimble"
+
+# shellcheck source=/dev/null
+[ -r "$NIMBLE_DEFAULTS" ] && . "$NIMBLE_DEFAULTS"
+
+# Resolved after the defaults are read, so NIMBLE_DAEMON from the config wins.
+# The ":?" form also covers an empty value, which is what the build writes when
+# no sample was selected -- an empty DAEMON would otherwise resolve to
+# /usr/bin/ and the liveness check would pass on a directory.
+DAEMON="${NIMBLE_DAEMON:-nimble-demo}"
+DAEMON_BIN="/usr/bin/$DAEMON"
+PIDFILE="/var/run/$DAEMON.pid"
+
+start() {
+	[ "$NIMBLE_START" = "yes" ] || {
+		echo "$DAEMON disabled in $NIMBLE_DEFAULTS, not starting"
+		return 0
+	}
+
+	if [ -s "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
+		echo "$DAEMON already running"
+		return 0
+	fi
+
+	printf 'Starting %s: ' "$DAEMON"
+
+	# Deliberately not using start-stop-daemon -b here. When backgrounding,
+	# busybox' start-stop-daemon calls
+	# bb_daemon_helper(DAEMON_DEVNULL_STDIO), which points the daemon's stdout
+	# and stderr at /dev/null -- that silently swallows every NimBLE log line,
+	# including the ones explaining why the controller never came up. It has
+	# no --no-close to opt out of it either.
+	#
+	# Backgrounding from the shell keeps the output, and stdin is pointed at
+	# /dev/null so the daemon never competes with the login shell for console
+	# input. The cost is that we no longer get start-stop-daemon's own "is it
+	# actually running" verdict, so the liveness check below stands in for it.
+	# shellcheck disable=SC2086 # word splitting is intended for $NIMBLE_ARGS
+	NIMBLE_HCI_UART_DEV="$NIMBLE_HCI_UART_DEV" \
+	NIMBLE_HCI_UART_BAUD="$NIMBLE_HCI_UART_BAUD" \
+	NIMBLE_LOG_LEVEL="$NIMBLE_LOG_LEVEL" \
+		"$DAEMON_BIN" $NIMBLE_ARGS </dev/null >>"$NIMBLE_OUT" 2>&1 &
+	echo $! > "$PIDFILE"
+
+	# A daemon that cannot open its serial port exits almost immediately. It is
+	# a lot more useful to hear about that at boot than to discover it later
+	# from output that was never written.
+	sleep 1
+	if kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
+		echo "OK"
+	else
+		echo "FAIL"
+		rm -f "$PIDFILE"
+		return 1
+	fi
+}
+
+stop() {
+	if [ ! -s "$PIDFILE" ]; then
+		echo "$DAEMON not running"
+		return 0
+	fi
+
+	printf 'Stopping %s: ' "$DAEMON"
+	start-stop-daemon -K -q -p "$PIDFILE"
+	status=$?
+	rm -f "$PIDFILE"
+	if [ "$status" -eq 0 ]; then
+		echo "OK"
+	else
+		echo "FAIL"
+	fi
+	return "$status"
+}
+
+case "$1" in
+	start)
+		start
+		;;
+	stop)
+		stop
+		;;
+	restart|reload)
+		# The samples have no SIGHUP handling, so reload is a full restart.
+		stop
+		start
+		;;
+	*)
+		echo "Usage: $0 {start|stop|restart}"
+		exit 1
+		;;
+esac
+
+exit $?

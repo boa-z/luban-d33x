@@ -1,0 +1,5 @@
+menu "AI applications"
+	depends on BR2_riscv && BR2_RISCV_64 && BR2_RISCV_ABI_LP64D
+	depends on BR2_RISCV_ISA_RVV && BR2_RISCV_ISA_RVXTHEAD
+source "package/artinchip/ai/fr-face-recognition/Config.in"
+endmenu

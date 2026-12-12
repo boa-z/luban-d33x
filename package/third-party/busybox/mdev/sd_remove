@@ -1,0 +1,12 @@
+#!/bin/sh
+
+sync
+# Unmount every mount stacked on /mnt/sdcard (older images may have more than one)
+while mountpoint -q /mnt/sdcard; do
+	umount -l /mnt/sdcard || break
+done
+if ! mountpoint -q /mnt/sdcard; then
+	rm -rf /mnt/sdcard
+fi
+
+echo "/mnt/sdcard is unmounted" > /dev/console

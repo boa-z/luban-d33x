@@ -1,0 +1,34 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "ruiqi.zheng" <ruiqi.zheng@artinchip.com>
+Date: Tue, 13 Oct 2026 13:50:11 +0800
+Subject: [PATCH] configure: compile the setns probe with -D_GNU_SOURCE
+
+iproute2's configure probes for setns() with a small test program that
+does not pass -D_GNU_SOURCE. Since GCC 14 an implicit function
+declaration is an error, so the probe fails, HAVE_SETNS stays undefined
+and include/namespace.h defines its own static inline setns(). That
+clashes with the glibc declaration that the real build sees via
+-D_GNU_SOURCE, which iproute2's Makefile adds:
+
+  namespace.h:41:19: error: static declaration of 'setns' follows
+  non-static declaration
+
+Compile the probe with the same -D_GNU_SOURCE as the real build so the
+libc-provided setns() is detected and HAVE_SETNS is set.
+---
+ configure | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/configure b/configure
+index 307912a..796d987 100755
+--- a/configure
++++ b/configure
+@@ -187,7 +187,7 @@ int main(int argc, char **argv)
+ 	return 0;
+ }
+ EOF
+-    if $CC -I$INCLUDE -o $TMPDIR/setnstest $TMPDIR/setnstest.c >/dev/null 2>&1; then
++    if $CC -I$INCLUDE -D_GNU_SOURCE -o $TMPDIR/setnstest $TMPDIR/setnstest.c >/dev/null 2>&1; then
+ 	echo "IP_CONFIG_SETNS:=y" >>$CONFIG
+ 	echo "yes"
+ 	echo "CFLAGS += -DHAVE_SETNS" >>$CONFIG

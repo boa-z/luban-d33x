@@ -1,0 +1,22 @@
+#!/bin/sh
+
+# gtc-base is a big-endian u32 property; the counter lives at +0x08
+if [ -f /proc/device-tree/cpus/gtc-base ]; then
+	b=$(hexdump -v -e '4/1 "%02x"' /proc/device-tree/cpus/gtc-base)
+	GTC_REG=$(printf "0x%x" $((0x$b + 8)))
+else
+	GTC_REG=0x19050008
+fi
+
+GTC_TICK=`devmem $GTC_REG`
+# Avoid forking external "bc": integer div + rounded 3-digit fraction
+BTIME_S=$((GTC_TICK / 4000000)).$(printf "%03d" $(((GTC_TICK % 4000000 + 2000) / 4000)))
+
+printf "Startup : $BTIME_S sec (from Power-On-Reset)\n"
+
+if [ -f usr/bin/version ]; then
+	version
+fi
+if [ -f usr/bin/bitfile_version ]; then
+	bitfile_version
+fi

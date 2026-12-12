@@ -1,0 +1,32 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: ArtInChip <support@artinchip.com>
+Date: Wed, 20 Aug 2026 00:00:00 +0800
+Subject: [PATCH] double-conversion: enable for riscv64
+
+The bundled double-conversion in Qt 5.7.1 does not know the RISC-V
+architecture and aborts with:
+
+  #error Target architecture was not detected as supported by Double-Conversion.
+
+RISC-V has IEEE-754 hard-float semantics, so double operations are
+correct. Same change as upstream commit for later Qt versions.
+
+Signed-off-by: ArtInChip <support@artinchip.com>
+---
+ qtbase/src/3rdparty/double-conversion/include/double-conversion/utils.h | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/qtbase/src/3rdparty/double-conversion/include/double-conversion/utils.h b/qtbase/src/3rdparty/double-conversion/include/double-conversion/utils.h
+index 8a04f0bf29..ca4f4cd24b 100644
+--- a/qtbase/src/3rdparty/double-conversion/include/double-conversion/utils.h
++++ b/qtbase/src/3rdparty/double-conversion/include/double-conversion/utils.h
+@@ -65,6 +65,7 @@
+     defined(__sparc__) || defined(__sparc) || defined(__s390__) || \
+     defined(__SH4__) || defined(__alpha__) || \
+     defined(_MIPS_ARCH_MIPS32R2) || \
++    defined(__riscv) || \
+     defined(__AARCH64EL__)
+ #define DOUBLE_CONVERSION_CORRECT_DOUBLE_OPERATIONS 1
+ #elif defined(_M_IX86) || defined(__i386__) || defined(__i386)
+--
+2.30.2

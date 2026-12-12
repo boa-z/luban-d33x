@@ -1,0 +1,56 @@
+# Configuration for /etc/init.d/S40nimble
+#
+# Sourced by the init script; all values are optional.
+
+# Which sample /usr/bin binary the init script runs.
+#
+# Rewritten at build time to whatever "NimBLE sample application" selected, so
+# the value below is only a fallback for an image built before samples became
+# selectable. Set it by hand to run a different one, or to point at a binary
+# that was installed some other way.
+NIMBLE_DAEMON="nimble-demo"
+
+# HCI serial port and baud rate.
+#
+# Left commented out, the values compiled into the binary are used, which are
+# the ones set via BR2_PACKAGE_NIMBLE_HCI_UART_DEV / _BAUD. Uncomment to
+# override at run time without rebuilding.
+#
+#NIMBLE_HCI_UART_DEV="/dev/ttyS7"
+#NIMBLE_HCI_UART_BAUD="1500000"
+
+# How much the NimBLE host logs.
+#
+# debug | info | warn | error | critical | none, or 0..4 (debug=0). A message
+# is printed when its level is at or above this one, so "info" keeps the
+# connection and disconnect lines and drops the per-packet HCI trace.
+# Uncomment to override at run time without rebuilding; otherwise the value
+# compiled in via BR2_PACKAGE_NIMBLE_LOG_LEVEL ("info") is used.
+#NIMBLE_LOG_LEVEL="debug"
+
+# Where the daemon's stdout and stderr go. Defaults to /dev/console, which
+# puts every printf and every NimBLE log line on the serial port as it happens.
+# Set it to a path to keep a file instead; /var/log is a symlink to /tmp (a
+# tmpfs) on this image, so a file there does not survive a reboot.
+#NIMBLE_OUT="/dev/console"
+
+# Master switch for /etc/init.d/S40nimble.
+#
+# "no" by default: the sample applications are bring-up aids, not something a
+# product should run unattended, and starting one every boot just fills the
+# console with HCI traffic.
+#
+# Note this disables the service outright, not just the boot-time start: rcS
+# invokes the script as `S40nimble start`, which is indistinguishable from a
+# manual `S40nimble start`, so there is no way to honour one and not the other.
+# To run a sample by hand, execute its binary directly instead:
+#
+#     /usr/bin/hidtouch    (or selfie / nimble-demo)
+#
+# Set to "yes" once the application that should own the controller is installed
+# and you want the init script to manage it.
+#
+# On this board the sample is the BLE host of the cast stack: hidtouch owns the
+# AIC8800 from boot, advertises the HID touch service and serves coordinates to
+# the cast processes over its control socket, so it has to outlive them.
+NIMBLE_START="yes"

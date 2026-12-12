@@ -1,0 +1,89 @@
+menuconfig BR2_PACKAGE_NIMBLE
+	bool "nimble"
+	depends on BR2_TOOLCHAIN_HAS_THREADS
+	help
+	  Apache Mynewt NimBLE, a Bluetooth 5.x host and controller stack.
+
+	  This is the ArtInChip port: the NimBLE host running on Linux with an
+	  H4 HCI transport over a plain serial port, talking to an external
+	  controller (AIC8800) directly. It does not use BlueZ and does not
+	  need bluetoothd, so it cannot coexist with a BlueZ host on the same
+	  controller.
+
+	  Installs libnimble.a to the staging sysroot. Sample applications are
+	  optional; see "NimBLE sample application" below.
+
+	  https://github.com/apache/mynewt-nimble
+
+if BR2_PACKAGE_NIMBLE
+
+choice
+	prompt "NimBLE sample application"
+	default BR2_PACKAGE_NIMBLE_SAMPLE_HIDTOUCH
+	help
+	  Sample applications to build and install to /usr/bin. These are
+	  bring-up and reference implementations of the HID service, not
+	  something a product should ship unmodified.
+
+	  Only one is built at a time, mirroring the upstream sample selector.
+	  "none" builds the library only, which is what a project that
+	  implements its own application wants.
+
+	config BR2_PACKAGE_NIMBLE_SAMPLE_NONE
+		bool "none"
+
+	config BR2_PACKAGE_NIMBLE_SAMPLE_SELFIE
+		bool "selfie (HID consumer control shutter)"
+
+	config BR2_PACKAGE_NIMBLE_SAMPLE_HIDTOUCH
+		bool "hidtouch (HID multi-touch digitizer)"
+
+	config BR2_PACKAGE_NIMBLE_SAMPLE_BLECLIENT
+		bool "bleclient (central: dump a peripheral's HID report map)"
+
+endchoice
+
+if BR2_PACKAGE_NIMBLE_SAMPLE_BLECLIENT
+comment "bleclient is a one-shot tool: it is installed to /usr/bin but not started at boot. Run it from the console as 'bleclient <device-name>'."
+endif
+
+config BR2_PACKAGE_NIMBLE_HCI_UART_DEV
+	string "HCI UART device"
+	default "/dev/ttyS7"
+	help
+	  Serial port the Bluetooth controller is attached to. On d211
+	  uart7 is the one wired with RTS/CTS, which HCI requires.
+
+	  This is only the compile-time default; it can be overridden at run
+	  time with the NIMBLE_HCI_UART_DEV environment variable.
+
+config BR2_PACKAGE_NIMBLE_HCI_UART_BAUD
+	int "HCI UART baud rate"
+	default 1500000
+	help
+	  Baud rate for the HCI UART. AIC8800 typically needs 1500000 once its
+	  firmware has been loaded.
+
+	  This is only the compile-time default; it can be overridden at run
+	  time with the NIMBLE_HCI_UART_BAUD environment variable.
+
+config BR2_PACKAGE_NIMBLE_LOG_LEVEL
+	string "Log level"
+	default "info"
+	help
+	  Threshold for everything the NimBLE host logs: debug, info, warn,
+	  error, critical, or none. A message is printed when its level is at
+	  or above this one, so "info" keeps the bring-up and field-debug lines
+	  (connection state, disconnect reason, the report traffic the samples
+	  log) and drops the HCI trace, which is where most of the volume is --
+	  119 BLE_HS_LOG(DEBUG, ...) call sites, one serial write each on this
+	  uniprocessor board.
+
+	  Values are case-insensitive, and a digit (0..4, debug=0) is taken as
+	  the enum value directly. Anything unrecognised is reported on stderr
+	  at startup and the default is kept.
+
+	  This is only the compile-time default; it can be overridden at run
+	  time with the NIMBLE_LOG_LEVEL environment variable.
+
+endif

@@ -1,0 +1,22 @@
+From: Xuantie toolchain adaptation
+Subject: [PATCH] cmake: fix cpu_rvv check for modern Xuantie GCC (RVV 1.0 intrinsics)
+
+The __THEAD_VERSION__ branch uses legacy (pre-1.0) intrinsic names which
+no longer exist in modern Xuantie GCC (based on upstream GCC 13+, RVV 1.0
+intrinsics with __riscv_ prefix only). Use the v1.0 prefixed names.
+---
+--- a/cmake/checks/cpu_rvv.cpp
++++ b/cmake/checks/cpu_rvv.cpp
+@@ -15,9 +15,9 @@
+ {
+     const float src[] = { 0.0f, 0.0f, 0.0f, 0.0f };
+     uint64_t ptr[2] = {0x0908060504020100, 0xFFFFFFFF0E0D0C0A};
+-    vuint8m1_t a = vreinterpret_v_u64m1_u8m1(vle64_v_u64m1(ptr, 2));
+-    vfloat32m1_t val = vle32_v_f32m1((const float*)(src), 4);
+-    return (int)vfmv_f_s_f32m1_f32(val);
++    vuint8m1_t a = __riscv_vreinterpret_v_u64m1_u8m1(__riscv_vle64_v_u64m1(ptr, 2));
++    vfloat32m1_t val = __riscv_vle32_v_f32m1((const float*)(src), 4);
++    return (int)__riscv_vfmv_f_s_f32m1_f32(val);
+ }
+ #else
+ int test()

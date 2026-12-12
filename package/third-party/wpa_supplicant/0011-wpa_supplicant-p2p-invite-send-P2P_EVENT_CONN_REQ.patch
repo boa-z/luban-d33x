@@ -1,0 +1,48 @@
+From 2fbe137383df159730712f89afd0cd0d02474361 Mon Sep 17 00:00:00 2001
+From: "hanlei.liu" <hanlei.liu@artinchip.com>
+Date: Mon, 18 May 2026 09:21:49 +0800
+Subject: [PATCH] wpa_supplicant: p2p invite send P2P_EVENT_CONN_REQ
+
+Change-Id: I0a18cf154a19532df1aca50c5706bd46e6e19dcd
+---
+ /src/common/wpa_ctrl.h       | 1 +
+ .../wpa_supplicant/p2p_supplicant.c        | 4 ++++
+ 2 files changed, 5 insertions(+)
+
+diff --git a/src/common/wpa_ctrl.h b/src/common/wpa_ctrl.h
+index 32cd96e..1b696a3 100644
+--- a/src/common/wpa_ctrl.h
++++ b/src/common/wpa_ctrl.h
+@@ -251,6 +251,7 @@ extern "C" {
+ #define P2P_EVENT_P2PS_PROVISION_DONE "P2PS-PROV-DONE "
+
+ #define P2P_EVENT_LISTEN_STOPED "P2P-LISTEN-STOPED"
++#define P2P_EVENT_CONN_REQ "P2P-CONN-REQ "
+
+ #define INTERWORKING_AP "INTERWORKING-AP "
+ #define INTERWORKING_BLACKLISTED "INTERWORKING-BLACKLISTED "
+diff --git a/wpa_supplicant/p2p_supplicant.c b/wpa_supplicant/p2p_supplicant.c
+index 49cc051..ba3b0c9 100644
+--- a/wpa_supplicant/p2p_supplicant.c
++++ b/wpa_supplicant/p2p_supplicant.c
+@@ -2682,6 +2682,8 @@ static void wpas_prov_disc_req(void *ctx, const u8 *peer, u16 config_methods,
+	wpas_notify_p2p_provision_discovery(wpa_s, peer, 1 /* request */,
+					    P2P_PROV_DISC_SUCCESS,
+					    config_methods, generated_pin);
++	wpa_msg_global(wpa_s, MSG_INFO, P2P_EVENT_CONN_REQ
++		       MACSTR, MAC2STR(peer));
+ }
+
+
+@@ -2934,6 +2936,8 @@ static u8 wpas_invitation_process(void *ctx, const u8 *sa, const u8 *bssid,
+
+	if(wpa_s->global->mix_mode) {
+		wpa_s->p2p_long_listen = 3600 * 1000;
++		wpa_msg_global(wpa_s, MSG_INFO, P2P_EVENT_CONN_REQ
++		    "sa=" MACSTR, MAC2STR(sa));
+	}
+
+	if (!persistent_group) {
+--
+2.25.1
+

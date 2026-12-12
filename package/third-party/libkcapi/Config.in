@@ -1,0 +1,56 @@
+menuconfig BR2_PACKAGE_LIBKCAPI
+	bool "libkcapi"
+	depends on BR2_TOOLCHAIN_HAS_SYNC_4
+	help
+	  Linux Kernel Crypto API userspace interface library
+
+	  http://www.chronox.de/libkcapi.html
+
+if BR2_PACKAGE_LIBKCAPI
+
+# libkcapi has no BR2_PACKAGE_LIBKCAPI_USE_PREBUILT option: it must always
+# be built from source.
+#
+# ALG_SET_PUBKEY is resolved from <linux/if_alg.h> at compile time and its
+# value depends on the kernel version (7 for linux-5.10, 9 for linux-6.6).
+# A prebuilt binary can only embed one value and therefore cannot support
+# both kernel trees provided by this SDK.
+
+config BR2_PACKAGE_LIBKCAPI_ASYM
+	bool "build asymmetric ciphers library"
+	help
+	  Using this library requires the Linux kernel to be patched
+	  with libkcapi Linux kernel patches found in libkcapi
+	  kernel-patches/ directory.
+
+config BR2_PACKAGE_LIBKCAPI_DGSTAPP
+	bool "build dgst application"
+
+config BR2_PACKAGE_LIBKCAPI_ENCAPP
+	bool "build enc application"
+
+config BR2_PACKAGE_LIBKCAPI_HASHER
+	bool "build hasher application"
+	depends on !BR2_STATIC_LIBS # dlfcn.h
+
+comment "hasher application needs a toolchain w/ dynamic library"
+	depends on BR2_STATIC_LIBS
+
+config BR2_PACKAGE_LIBKCAPI_KPP
+	bool "build KPP library"
+	help
+	  Using this library requires the Linux kernel to be patched
+	  with libkcapi Linux kernel patches found in libkcapi
+	  kernel-patches/ directory.
+
+config BR2_PACKAGE_LIBKCAPI_RNGAPP
+	bool "build rng read application"
+
+config BR2_PACKAGE_LIBKCAPI_SPEED
+	bool "build speed-test program"
+
+config BR2_PACKAGE_LIBKCAPI_TEST
+	bool "build test program"
+	depends on BR2_USE_MMU # fork()
+
+endif

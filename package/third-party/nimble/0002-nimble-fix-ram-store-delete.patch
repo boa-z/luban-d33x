@@ -1,0 +1,76 @@
+From 9198384598f6a85e5a54b838931649a0b0f9467b Mon Sep 17 00:00:00 2001
+From: "hanlei.liu" <hanlei.liu@artinchip.com>
+Date: Thu, 30 Oct 2026 10:00:00 +0800
+Subject: [PATCH] nimble: fix the RAM store delete and size it for two peers
+
+ble_store_ram_delete_obj() shifts the remaining entries down by
+move_count bytes instead of move_count * value_size bytes. Deleting an
+entry that is not the last one therefore drops the last record and
+leaves a byte-swapped copy of the deleted one in its place.
+
+With the persisted store this is how a newer phone loses its bond: the
+store overflows, the overflow handler unpairs the oldest peer, and that
+delete leaves a mangled leftover while dropping the newest peer's
+security record. The corrupted database is then written to
+ble_pairinfo, so after a reboot the new phone has no LTK/IRK to
+reconnect with. The config store's identical helper already multiplies
+by value_size.
+
+Size the store for two peers. The AIC8800 accepts only two peer entries
+in its resolving list (the third and later LE Add Device To Resolving
+List commands fail with 0x07), so keeping more than two bonds cannot
+reconnect anyway: the oldest are restored first and occupy the entries.
+Two peers with up to eight CCCDs each also fits the overflow policy,
+which drops the oldest bond when either table fills.
+---
+ nimble/host/store/ram/src/ble_store_ram.c      | 2 +-
+ porting/examples/linux/include/syscfg/syscfg.h | 4 ++--
+ porting/nimble/include/syscfg/syscfg.h         | 4 ++--
+ 3 files changed, 5 insertions(+), 5 deletions(-)
+
+diff --git a/nimble/host/store/ram/src/ble_store_ram.c b/nimble/host/store/ram/src/ble_store_ram.c
+--- a/nimble/host/store/ram/src/ble_store_ram.c
++++ b/nimble/host/store/ram/src/ble_store_ram.c
+@@ -768,7 +768,7 @@
+         src = dst + value_size;
+
+         move_count = *num_values - idx;
+-        memmove(dst, src, move_count);
++        memmove(dst, src, move_count * value_size);
+     }
+
+     return 0;
+diff --git a/porting/examples/linux/include/syscfg/syscfg.h b/porting/examples/linux/include/syscfg/syscfg.h
+--- a/porting/examples/linux/include/syscfg/syscfg.h
++++ b/porting/examples/linux/include/syscfg/syscfg.h
+@@ -880,11 +880,11 @@
+ #endif
+
+ #ifndef MYNEWT_VAL_BLE_STORE_MAX_BONDS
+-#define MYNEWT_VAL_BLE_STORE_MAX_BONDS (3)
++#define MYNEWT_VAL_BLE_STORE_MAX_BONDS (2)
+ #endif
+
+ #ifndef MYNEWT_VAL_BLE_STORE_MAX_CCCDS
+-#define MYNEWT_VAL_BLE_STORE_MAX_CCCDS (8)
++#define MYNEWT_VAL_BLE_STORE_MAX_CCCDS (16)
+ #endif
+
+ #ifndef MYNEWT_VAL_BLE_SVC_ANS_NEW_ALERT_CAT
+diff --git a/porting/nimble/include/syscfg/syscfg.h b/porting/nimble/include/syscfg/syscfg.h
+--- a/porting/nimble/include/syscfg/syscfg.h
++++ b/porting/nimble/include/syscfg/syscfg.h
+@@ -876,11 +876,11 @@
+ #endif
+
+ #ifndef MYNEWT_VAL_BLE_STORE_MAX_BONDS
+-#define MYNEWT_VAL_BLE_STORE_MAX_BONDS (3)
++#define MYNEWT_VAL_BLE_STORE_MAX_BONDS (2)
+ #endif
+
+ #ifndef MYNEWT_VAL_BLE_STORE_MAX_CCCDS
+-#define MYNEWT_VAL_BLE_STORE_MAX_CCCDS (8)
++#define MYNEWT_VAL_BLE_STORE_MAX_CCCDS (16)
+ #endif
+
+ #ifndef MYNEWT_VAL_BLE_SVC_ANS_NEW_ALERT_CAT

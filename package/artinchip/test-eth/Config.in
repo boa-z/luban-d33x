@@ -1,0 +1,3 @@
+menuconfig BR2_PACKAGE_TEST_ETH
+	bool "test-eth"
+	default y

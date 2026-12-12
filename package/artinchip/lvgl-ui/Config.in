@@ -1,0 +1,173 @@
+menuconfig BR2_PACKAGE_LVGL_UI
+	bool "lvgl-ui"
+	default n
+
+if BR2_PACKAGE_LVGL_UI
+
+choice
+	prompt "Select LVGL Version"
+	default BR2_LVGL_V_9_6
+
+
+
+	config BR2_LVGL_V_9_6
+		bool "LVGL V9.6"
+endchoice
+
+# BR2_PACKAGE_LVGL_UI is the enable switch for the demo application;
+# when it is on, exactly one demo below is built.
+choice
+	prompt "Select LVGL Demo"
+	default BR2_LVGL_DEMO_BASE
+
+	config BR2_LVGL_DEMO_BASE
+		bool "base_demo"
+
+	config BR2_LVGL_DEMO_HUB
+		bool "demo_hub"
+		depends on BR2_LVGL_V_9_6
+		help
+		  demo_hub requires an LVGL V9.6 build.
+
+	config BR2_LVGL_DEMO_PLAYER
+		bool "aic_player_demo"
+		help
+		  Video player demo built on the lv_aic_player widget.
+
+	config BR2_LVGL_DEMO_VIDEO_WINDOW
+		bool "aic_video_window_demo"
+		help
+		  Video window demo; plays on the DE video layer through
+		  lv_aic_video_window.
+endchoice
+
+# Demo directory passed to CMake.  Adding a demo only needs a new
+# choice entry and a default line here; the build logic stays generic.
+config BR2_LVGL_DEMO_NAME
+	string
+	default "base_demo" if BR2_LVGL_DEMO_BASE
+	default "demo_hub" if BR2_LVGL_DEMO_HUB
+	default "aic_player_demo" if BR2_LVGL_DEMO_PLAYER
+	default "aic_video_window_demo" if BR2_LVGL_DEMO_VIDEO_WINDOW
+
+config BR2_LVGL_V_9
+	bool
+	default y if BR2_LVGL_V_9_6
+
+choice
+	prompt "Select LVGL Display Path"
+	default BR2_LVGL_MPP_DISP if BR2_LVGL_V_9_6
+
+
+	config BR2_LVGL_DRM
+		bool "LVGL DRM"
+		depends on BR2_LVGL_V_9 || BR2_LVGL_V_9_6
+		select BR2_PACKAGE_LIBDRM
+
+	config BR2_LVGL_MPP_DISP
+		bool "LVGL MPP_DISP"
+		depends on BR2_LVGL_V_9 || BR2_LVGL_V_9_6
+		depends on BR2_PACKAGE_AIC_MPP_DISP
+		select BR2_PACKAGE_LIBDRM
+endchoice
+
+config BR2_TEST_LVGL_USE_RTP
+	bool "use RTP"
+	default n
+	select BR2_PACKAGE_TSLIB
+
+
+config BR2_LVGL_DISPLAY_ROTATE_EN
+    bool "LVGL enable display rotation"
+    default n
+
+if BR2_LVGL_DISPLAY_ROTATE_EN
+	choice
+		prompt "LVGL rotation degree"
+		default BR2_LVGL_ROTATE_0
+
+		config BR2_LVGL_ROTATE_0
+			bool "0"
+
+		config BR2_LVGL_ROTATE_90
+			bool "90"
+
+		config BR2_LVGL_ROTATE_180
+			bool "180"
+
+		config BR2_LVGL_ROTATE_270
+			bool "270"
+	endchoice
+endif
+
+config BR2_LVGL_UI_MULTI_DISPLAY
+	bool "Enable two LVGL displays on mpp_disp"
+	depends on BR2_LVGL_V_9_6 && BR2_LVGL_MPP_DISP
+	default n
+	help
+	  Create two LVGL displays on the same mpp_disp output, each one
+	  pinned to its own DE hardware layer. Display 0 is created first
+	  and hosts the demo's main UI; display 1 hosts the demo
+	  background.
+
+if BR2_LVGL_UI_MULTI_DISPLAY
+
+config BR2_LVGL_UI_DISP0_LAYER
+	int "Display 0 hardware layer"
+	default 2
+	range 0 3
+	help
+	  DE hardware layer (0..3) pinned for display 0. It must be one
+	  of the layers enabled by the aic,layer-mask of the CRTC in use,
+	  otherwise the commit fails.
+
+config BR2_LVGL_UI_DISP1_LAYER
+	int "Display 1 hardware layer"
+	default 0
+	range 0 3
+	help
+	  DE hardware layer (0..3) pinned for display 1. It must be one
+	  of the layers enabled by the aic,layer-mask of the CRTC in use
+	  and differ from display 0's layer.
+
+endif
+
+config BR2_LVGL_THORVG
+	bool "enable ThorVG vector engine"
+	depends on BR2_LVGL_V_9_6
+	default n
+	help
+	  Build and link the LVGL V9.6 internal ThorVG library, and turn on
+	  the vector stack that goes with it (LV_USE_VECTOR_GRAPHIC,
+	  LV_USE_SVG).  The base demo and demo_hub draw with plain images
+	  and built-in fonts and do not need it; enabling it costs about
+	  2.2MB of libstdc++/thorvg at boot.
+
+config BR2_LVGL_LOTTIE
+	bool "enable the Lottie loader"
+	depends on BR2_LVGL_THORVG
+	default n
+	help
+	  Build the Lottie animation loader on top of ThorVG.
+
+config BR2_PACKAGE_LVGL_UI_FAST_INIT
+	bool "Install lvgl-fast-init as /linuxrc"
+	depends on BR2_LVGL_V_9_6
+	default n
+	help
+	  Install the freestanding fast-boot init as /linuxrc and build the
+	  SPL-preloaded library blob.  Only enable this on boards that use
+	  the falcon fast-boot flow and load the libs blob from the FIT
+	  image.
+	  This requires an LVGL V9.6 build.
+
+config BR2_PACKAGE_LVGL_UI_BOOT_TIME
+	bool "Print the LVGL init start time"
+	default n
+	help
+	  Print the power-on time at which the LVGL init script starts,
+	  using the same GTC time base as the kernel boot-time report.
+	  Boards that use the freestanding fast-boot init do not run the
+	  init script and do not need this option.
+
+endif

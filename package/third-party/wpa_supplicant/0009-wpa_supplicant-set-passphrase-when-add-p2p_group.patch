@@ -1,0 +1,114 @@
+From 95e15412cc318146d372d50566c3199b4cda9aa6 Mon Sep 17 00:00:00 2001
+From: "hanlei.liu" <hanlei.liu@artinchip.com>
+Date: Wed, 22 Apr 2026 16:58:29 +0800
+Subject: [PATCH] wpa_supplicant: set passphrase when add p2p_group
+
+Change-Id: I849738796cb5f52b1dc3a97887a16d4669b4f47a
+---
+ .../wpa_supplicant/ctrl_iface.c     |  5 ++++-
+ .../wpa_supplicant/dbus/dbus_new_handlers_p2p.c        |  2 +-
+ .../wpa_supplicant/p2p_supplicant.c | 10 +++++++---
+ .../wpa_supplicant/p2p_supplicant.h |  2 +-
+ 4 files changed, 13 insertions(+), 6 deletions(-)
+
+diff --git a/wpa_supplicant/ctrl_iface.c b/wpa_supplicant/ctrl_iface.c
+index ece1d8a..7dd9ff5 100644
+--- a/wpa_supplicant/ctrl_iface.c
++++ b/wpa_supplicant/ctrl_iface.c
+@@ -6437,6 +6437,7 @@ static int p2p_ctrl_group_add(struct wpa_supplicant *wpa_s, char *cmd)
+	int he = wpa_s->conf->p2p_go_he;
+	int max_oper_chwidth, chwidth = 0, freq2 = 0;
+	char *token, *context = NULL;
++	char passphrase[64] = {0};
+ #ifdef CONFIG_ACS
+	int acs = 0;
+ #endif /* CONFIG_ACS */
+@@ -6461,6 +6462,8 @@ static int p2p_ctrl_group_add(struct wpa_supplicant *wpa_s, char *cmd)
+			he = 1;
+		} else if (os_strcmp(token, "persistent") == 0) {
+			persistent = 1;
++		} else if (os_strncmp(token, "passphrase=", 11) == 0) {
++			os_strlcpy(passphrase, token + 11, sizeof(passphrase));
+		} else {
+			wpa_printf(MSG_DEBUG,
+				   "CTRL: Invalid P2P_GROUP_ADD parameter: '%s'",
+@@ -6499,7 +6502,7 @@ static int p2p_ctrl_group_add(struct wpa_supplicant *wpa_s, char *cmd)
+						     max_oper_chwidth, he);
+
+	return wpas_p2p_group_add(wpa_s, persistent, freq, freq2, ht40, vht,
+-				  max_oper_chwidth, he);
++				  max_oper_chwidth, he, passphrase);
+ }
+
+
+diff --git a/wpa_supplicant/dbus/dbus_new_handlers_p2p.c b/wpa_supplicant/dbus/dbus_new_handlers_p2p.c
+index 8cdd885..3c26797 100644
+--- a/wpa_supplicant/dbus/dbus_new_handlers_p2p.c
++++ b/wpa_supplicant/dbus/dbus_new_handlers_p2p.c
+@@ -391,7 +391,7 @@ DBusMessage * wpas_dbus_handler_p2p_group_add(DBusMessage *message,
+			goto out;
+		}
+	} else if (wpas_p2p_group_add(wpa_s, persistent_group, freq, 0, 0, 0,
+-				      0, 0))
++				      0, 0, NULL))
+		goto inv_args;
+
+ out:
+diff --git a/wpa_supplicant/p2p_supplicant.c b/wpa_supplicant/p2p_supplicant.c
+index b11f8b0..f8d3490 100644
+--- a/wpa_supplicant/p2p_supplicant.c
++++ b/wpa_supplicant/p2p_supplicant.c
+@@ -4241,7 +4241,7 @@ static void wpas_p2ps_prov_complete(void *ctx, u8 status, const u8 *dev,
+					0, 0);
+			} else if (response_done) {
+				wpas_p2p_group_add(wpa_s, 1, freq,
+-						   0, 0, 0, 0, 0);
++						   0, 0, 0, 0, 0, NULL);
+			}
+
+			if (passwd_id == DEV_PW_P2PS_DEFAULT) {
+@@ -4361,7 +4361,7 @@ static int wpas_prov_disc_resp_cb(void *ctx)
+			persistent_go->mode == WPAS_MODE_P2P_GO ?
+			P2P_MAX_INITIAL_CONN_WAIT_GO_REINVOKE : 0, 0);
+	} else {
+-		wpas_p2p_group_add(wpa_s, 1, freq, 0, 0, 0, 0, 0);
++		wpas_p2p_group_add(wpa_s, 1, freq, 0, 0, 0, 0, 0, NULL);
+	}
+
+	return 1;
+@@ -6360,7 +6360,7 @@ wpas_p2p_get_group_iface(struct wpa_supplicant *wpa_s, int addr_allocated,
+  */
+ int wpas_p2p_group_add(struct wpa_supplicant *wpa_s, int persistent_group,
+		       int freq, int vht_center_freq2, int ht40, int vht,
+-		       int max_oper_chwidth, int he)
++		       int max_oper_chwidth, int he, const char *passphrase)
+ {
+	struct p2p_go_neg_results params;
+
+@@ -6387,6 +6387,10 @@ int wpas_p2p_group_add(struct wpa_supplicant *wpa_s, int persistent_group,
+	p2p_go_params(wpa_s->global->p2p, &params);
+	params.persistent_group = persistent_group;
+
++	if (passphrase && os_strlen(passphrase) > 0) {
++		os_strlcpy(params.passphrase, passphrase, sizeof(params.passphrase));
++    }
++
+	wpa_s = wpas_p2p_get_group_iface(wpa_s, 0, 1);
+	if (wpa_s == NULL)
+		return -1;
+diff --git a/wpa_supplicant/p2p_supplicant.h b/wpa_supplicant/p2p_supplicant.h
+index 9c42488..54ce042 100644
+--- a/wpa_supplicant/p2p_supplicant.h
++++ b/wpa_supplicant/p2p_supplicant.h
+@@ -43,7 +43,7 @@ int wpas_p2p_handle_frequency_conflicts(struct wpa_supplicant *wpa_s,
+                                           int freq, struct wpa_ssid *ssid);
+ int wpas_p2p_group_add(struct wpa_supplicant *wpa_s, int persistent_group,
+		       int freq, int vht_center_freq2, int ht40, int vht,
+-		       int max_oper_chwidth, int he);
++		       int max_oper_chwidth, int he, const char *passphrase);
+ int wpas_p2p_group_add_persistent(struct wpa_supplicant *wpa_s,
+				  struct wpa_ssid *ssid, int addr_allocated,
+				  int force_freq, int neg_freq,
+--
+2.25.1
+

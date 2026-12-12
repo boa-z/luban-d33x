@@ -1,0 +1,44 @@
+menu "Filesystem images"
+
+menu "RootFS images"
+
+source "package/fs/ext2/Config.in"
+source "package/fs/cpio/Config.in"
+source "package/fs/initramfs/Config.in"
+source "package/fs/jffs2/Config.in"
+source "package/fs/squashfs/Config.in"
+source "package/fs/tar/Config.in"
+source "package/fs/Config.ubi.in"
+source "package/fs/ubi/Config.in"
+source "package/fs/ubifs/Config.in"
+endmenu
+
+config BR2_TARGET_USERFS_COUNT
+	int "Number of user filesystems (0-8)"
+	range 0 8
+	default 3
+	help
+	  Number of userfs images to build.  Each enabled UserFS <n>
+	  below produces one image and is burned into its own partition.
+	  Raise this value to expose more UserFS menus.
+
+source "package/fs/userfs/Config.in.userfs1"
+source "package/fs/userfs/Config.in.userfs2"
+source "package/fs/userfs/Config.in.userfs3"
+source "package/fs/userfs/Config.in.userfs4"
+source "package/fs/userfs/Config.in.userfs5"
+source "package/fs/userfs/Config.in.userfs6"
+source "package/fs/userfs/Config.in.userfs7"
+source "package/fs/userfs/Config.in.userfs8"
+
+config BR2_GENERATE_BURNER_IMAGE
+	bool "Generate burner format image"
+	default n
+
+config BR2_GENERATE_IMAGE_AUTO_CALCULATE_SIZE
+	bool "Auto calculate partition size to generate image"
+	default n
+	help
+	  The partition size is obtained through image_cfg.json
+
+endmenu

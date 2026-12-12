@@ -1,0 +1,10 @@
+menuconfig BR2_PACKAGE_RPMSG_RSH
+	bool "rpmsg_rsh"
+	default y
+	help
+	  rsh -- the way into the rtss shell from the AP console.
+
+	  The rtss core's console is forwarded to this core's printk over the
+	  "rpmsg-console" channel, so its output appears on the terminal
+	  already. This tool is the way back: it writes to /dev/rsh, which
+	  the artinchip-rpmsg-console driver forwards to the rtss msh.

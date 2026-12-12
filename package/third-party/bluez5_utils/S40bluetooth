@@ -1,0 +1,143 @@
+#!/bin/sh
+
+DAEMON="bluetoothd"
+PIDFILE="/var/run/$DAEMON.pid"
+
+BLUETOOTHD_ARGS="-n"
+
+# shellcheck source=/dev/null
+[ -r "/etc/default/$DAEMON" ] && . "/etc/default/$DAEMON"
+
+# Bluetooth controller bring-up. hciattach is what creates the hci0 bluetoothd
+# works on, so it runs here rather than in an init script of its own: a board
+# that drops the daemon has no use for an adapter either.
+#
+# The three values are rewritten from the bluez5-utils kconfig at install time
+# (BR2_PACKAGE_BLUEZ5_UTILS_BTATTACH_*). An empty BT_ATTACH_TYPE means no module
+# package is selected, and the whole step does nothing.
+BT_ATTACH_TTY="/dev/ttyS7"
+BT_ATTACH_TYPE=""
+BT_ATTACH_TIMEOUT="5"
+
+HCIATTACH="/usr/bin/hciattach"
+BT_ATTACH_PIDFILE="/var/run/btattach.pid"
+BT_ATTACH_LOG="/tmp/btattach.log"
+
+attach_controller() {
+	# No type to attach with: no module package is selected for this board.
+	[ -n "$BT_ATTACH_TYPE" ] || return 0
+
+	# No controller on this port, or the wrong port is configured. Cheap to
+	# check, and more useful to say than to let hciattach time out.
+	if [ ! -c "$BT_ATTACH_TTY" ]; then
+		echo "btattach: $BT_ATTACH_TTY does not exist, skipping"
+		return 0
+	fi
+
+	# Already attached -- by an earlier run, or by a driver (btusb, an SDIO
+	# transport) that created hci0 on its own. Whoever got there first keeps
+	# the controller; attaching again would only fight it.
+	if [ -e /sys/class/bluetooth/hci0 ]; then
+		echo "btattach: hci0 already present, skipping"
+		return 0
+	fi
+
+	if [ -s "$BT_ATTACH_PIDFILE" ] &&
+			kill -0 "$(cat "$BT_ATTACH_PIDFILE")" 2>/dev/null; then
+		echo "btattach already running"
+		return 0
+	fi
+
+	# /sys/class/rfkill/.../soft is what rfkill(8) writes; the tool is not in
+	# this image, and this is one attribute either way. Nothing to do when the
+	# board describes no bluetooth rfkill.
+	for sw in /sys/class/rfkill/rfkill[0-9]*; do
+		[ -r "$sw/name" ] || continue
+		[ "$(cat "$sw/name" 2>/dev/null)" = "bluetooth" ] || continue
+		echo 0 > "$sw/soft" 2>/dev/null
+	done
+
+	printf 'Attaching Bluetooth controller on %s: ' "$BT_ATTACH_TTY"
+
+	# -n keeps hciattach in the foreground. Without it hciattach forks and the
+	# parent exits, so the pid recorded below would be a process that is gone
+	# already and stop() would kill nothing.
+	"$HCIATTACH" -n -s 1500000 -t "$BT_ATTACH_TIMEOUT" \
+		"$BT_ATTACH_TTY" "$BT_ATTACH_TYPE" 1500000 flow nosleep \
+		</dev/null >"$BT_ATTACH_LOG" 2>&1 &
+	echo $! > "$BT_ATTACH_PIDFILE"
+
+	# hciattach stays up once the line discipline is installed, so it never
+	# exits on success; a controller that was never reached does exit. That is
+	# worth hearing about at boot rather than discovering later from output
+	# that was never written, so the log is kept and dumped on failure.
+	sleep 1
+	if [ -e /sys/class/bluetooth/hci0 ]; then
+		echo "OK"
+	else
+		echo "FAIL"
+		[ -s "$BT_ATTACH_LOG" ] && sed 's/^/  /' "$BT_ATTACH_LOG"
+		rm -f "$BT_ATTACH_PIDFILE"
+	fi
+}
+
+detach_controller() {
+	[ -s "$BT_ATTACH_PIDFILE" ] || return 0
+	start-stop-daemon -K -q -p "$BT_ATTACH_PIDFILE"
+	rm -f "$BT_ATTACH_PIDFILE"
+}
+
+start() {
+	attach_controller
+
+	printf 'Starting %s: ' "$DAEMON"
+	# shellcheck disable=SC2086 # we need the word splitting
+	start-stop-daemon -S -q -m -b -p "$PIDFILE" -x "/usr/libexec/bluetooth/$DAEMON" \
+		-- $BLUETOOTHD_ARGS
+	status=$?
+	if [ "$status" -eq 0 ]; then
+		echo "OK"
+	else
+		echo "FAIL"
+	fi
+	return "$status"
+}
+
+stop() {
+	printf 'Stopping %s: ' "$DAEMON"
+	start-stop-daemon -K -q -p "$PIDFILE"
+	status=$?
+	if [ "$status" -eq 0 ]; then
+		echo "OK"
+	else
+		echo "FAIL"
+	fi
+	detach_controller
+	return "$status"
+}
+
+restart() {
+	stop
+	sleep 1
+	start
+}
+
+reload() {
+	printf 'Reloading %s: ' "$DAEMON"
+	start-stop-daemon -K -s HUP -q -p "$PIDFILE"
+	status=$?
+	if [ "$status" -eq 0 ]; then
+		echo "OK"
+	else
+		echo "FAIL"
+	fi
+	return "$status"
+}
+
+case "$1" in
+	start|stop|restart|reload)
+		"$1";;
+	*)
+		echo "Usage: $0 {start|stop|restart|reload}"
+		exit 1
+esac

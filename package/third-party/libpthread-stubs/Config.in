@@ -1,0 +1,19 @@
+config BR2_PACKAGE_LIBPTHREAD_STUBS
+	bool "libpthread-stubs"
+	depends on BR2_TOOLCHAIN_HAS_THREADS
+	help
+	  This library provides weak aliases for pthread functions not
+	  provided in libc or otherwise available by default.
+
+	  http://xcb.freedesktop.org/
+
+if BR2_PACKAGE_LIBPTHREAD_STUBS
+
+config BR2_PACKAGE_LIBPTHREAD_STUBS_USE_PREBUILT
+	bool "use prebuilt binary instead of building from source"
+	default y
+
+endif
+
+comment "libpthread-stubs needs a toolchain w/ threads"
+	depends on !BR2_TOOLCHAIN_HAS_THREADS

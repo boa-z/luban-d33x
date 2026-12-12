@@ -1,0 +1,334 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (C) 2025-2026 ArtInChip.
+#
+# dump_cma - report CMA and MPP heap usage from debugfs, recomputing both
+#            from the bitmap instead of trusting the "used"/"maxchunk" nodes.
+#
+# One CMA bitmap bit covers (1 << order_per_bit) pages; one MPP heap bitmap
+# bit covers one page.  On D33X the page size is 4 KiB, so the default
+# MPP unit is 4 KiB per bit.
+#
+# Usage:
+#   dump_cma [-B] [-h]
+#
+#   -B, --bytes   print sizes in bytes instead of KiB
+#   -h, --help    show this help
+#
+# The debugfs root can be overridden with DEBUGFS_ROOT for testing:
+#   DEBUGFS_ROOT=/tmp/debugfs dump_cma
+#
+# The tool mounts debugfs at /sys/kernel/debug itself when needed.
+# Requires: busybox sh + awk, root permission, and CONFIG_CMA_DEBUGFS /
+# CONFIG_MPP_DEBUGFS enabled in the kernel.
+
+ROOT=${DEBUGFS_ROOT:-/sys/kernel/debug}
+BYTES=0
+PAGE_KB=4
+DIFF=0
+ERRORS=0
+
+usage()
+{
+	cat <<EOF
+Usage: dump_cma [options]
+
+Report CMA and MPP heap usage from debugfs, computed from the bitmaps.
+
+Options:
+  -B, --bytes   print sizes in bytes instead of KiB
+  -h, --help    show this help
+
+Debugfs root: $ROOT (override with DEBUGFS_ROOT)
+EOF
+}
+
+while [ $# -gt 0 ]; do
+	case "$1" in
+	-B|--bytes) BYTES=1 ;;
+	-h|--help) usage; exit 0 ;;
+	*) echo "dump_cma: unknown option: $1" >&2; usage >&2; exit 2 ;;
+	esac
+	shift
+done
+
+if ! command -v awk >/dev/null 2>&1; then
+	echo "dump_cma: awk is required (enable CONFIG_AWK in busybox)" >&2
+	exit 2
+fi
+
+has_cma()
+{
+	[ -d "$ROOT/cma" ]
+}
+
+has_mpp()
+{
+	[ -d "$ROOT/mpp" ]
+}
+
+kernel_debug_hint()
+{
+	cat >&2 <<EOF
+Enable these kernel options with "make kernel-menuconfig":
+
+  Kernel hacking  --->
+      [*] Kernel debugging                       (CONFIG_DEBUG_KERNEL)
+      [*] Debug Filesystem                       (CONFIG_DEBUG_FS)
+
+  Memory Management options  --->
+      [*] Contiguous Memory Allocator            (CONFIG_CMA)
+      [*] CMA debug messages (DEVELOPMENT)       (CONFIG_CMA_DEBUG)
+      [*] CMA debugfs interface                  (CONFIG_CMA_DEBUGFS)
+      [*] MPP debugfs interface                  (CONFIG_MPP_DEBUGFS)
+
+  Device Drivers  --->
+      DMABUF options  --->
+          [*] DMA-BUF Userland Memory Heaps      (CONFIG_DMABUF_HEAPS)
+          [*] DMA-BUF MPP Heap                   (CONFIG_DMABUF_HEAPS_MPP)
+
+CONFIG_MPP_DEBUGFS also requires DMA-BUF MPP Heap.
+EOF
+}
+
+if ! has_cma && ! has_mpp && [ "$ROOT" = "/sys/kernel/debug" ]; then
+	mkdir -p "$ROOT" 2>/dev/null
+	mount -t debugfs none "$ROOT" 2>/dev/null
+fi
+
+if ! has_cma && ! has_mpp; then
+	echo "dump_cma: no CMA/MPP nodes under $ROOT" >&2
+	echo "debugfs is not mounted there, or the kernel lacks the debug nodes." >&2
+	echo "run as root; dump_cma mounts debugfs itself when using the default root." >&2
+	kernel_debug_hint
+	exit 2
+fi
+
+if ! has_cma; then
+	echo "dump_cma: $ROOT/cma is missing" >&2
+	echo "enable [*] CMA debugfs interface (CONFIG_CMA_DEBUGFS)." >&2
+	ERRORS=$((ERRORS + 1))
+fi
+
+if ! has_mpp; then
+	echo "dump_cma: $ROOT/mpp is missing" >&2
+	echo "enable [*] MPP debugfs interface (CONFIG_MPP_DEBUGFS)" >&2
+	echo "and [*] DMA-BUF MPP Heap (CONFIG_DMABUF_HEAPS_MPP)." >&2
+	ERRORS=$((ERRORS + 1))
+fi
+
+# Count set bits and the longest zero run, honoring the bit order used by
+# bitmap_weight()/find_next_bit(): bit N of the array is bit (N % 32) of word
+# N / 32, LSB first.
+bitmap_stats()
+{
+	awk -v n="$1" '
+	{
+		for (i = 1; i <= NF; i++)
+			w[i] = $i + 0
+		nw = NF
+	}
+	END {
+		if (n < 0)
+			n = 0
+		nwords = int((n + 31) / 32)
+		used = 0
+		run = 0
+		max = 0
+		for (i = 1; i <= nwords; i++) {
+			v = (i <= nw) ? w[i] : 0
+			for (b = 0; b < 32; b++) {
+				idx = (i - 1) * 32 + b
+				if (idx >= n)
+					break
+				bit = v % 2
+				v = int(v / 2)
+				if (bit) {
+					used++
+					run = 0
+				} else {
+					run++
+					if (run > max)
+						max = run
+				}
+			}
+		}
+		print used, max
+	}' "$2" 2>/dev/null
+}
+
+# emit_row <name> <total_kb> <used_kb> <free_kb> <maxfree_kb> <check>
+emit_row()
+{
+	awk -v n="$1" -v t="$2" -v u="$3" -v f="$4" -v m="$5" -v c="$6" \
+	    -v b="$BYTES" 'BEGIN {
+		mult = b ? 1024 : 1
+		pct = (t > 0) ? 100 * u / t : 0
+		printf "%-22s %12.0f %12.0f %12.0f %12.0f %7.1f%%  %s\n",
+		       n, t * mult, u * mult, f * mult, m * mult, pct, c
+	}'
+}
+
+is_uint()
+{
+	case "$1" in
+	''|*[!0-9]*) return 1 ;;
+	esac
+	return 0
+}
+
+if [ "$BYTES" = "1" ]; then
+	unit="B"
+else
+	unit="KiB"
+fi
+
+printf "Debugfs root: %s\n" "$ROOT"
+printf "CMA / MPP heap usage (unit: %s)\n" "$unit"
+printf "  CMA: 1 bitmap bit = %d KiB << order_per_bit\n" "$PAGE_KB"
+printf "  MPP: 1 bitmap bit = %d KiB\n\n" "$PAGE_KB"
+printf "  values are computed from bitmap; node columns are for comparison only\n\n"
+printf "%-22s %12s %12s %12s %12s %8s  %s\n" \
+	"area" "total($unit)" "used($unit)" "free($unit)" "maxfree($unit)" "use%" "check"
+
+cma_total_kb=0
+cma_used_kb=0
+mpp_total_kb=0
+mpp_used_kb=0
+cma_seen=0
+mpp_seen=0
+
+# ---- CMA ---------------------------------------------------------------
+for dir in "$ROOT"/cma/*; do
+	[ -d "$dir" ] || continue
+	name="cma:$(basename "$dir")"
+
+	count=$(cat "$dir/count" 2>/dev/null)
+	order=$(cat "$dir/order_per_bit" 2>/dev/null)
+	node_used=$(cat "$dir/used" 2>/dev/null)
+	node_max=$(cat "$dir/maxchunk" 2>/dev/null)
+
+	if ! is_uint "$count" || ! is_uint "$order"; then
+		echo "$name: cannot read count/order_per_bit" >&2
+		ERRORS=$((ERRORS + 1))
+		continue
+	fi
+
+	bits=$((count >> order))
+	if [ "$bits" -le 0 ]; then
+		continue
+	fi
+
+	stats=$(bitmap_stats "$bits" "$dir/bitmap")
+	if [ -z "$stats" ]; then
+		echo "$name: cannot read bitmap" >&2
+		ERRORS=$((ERRORS + 1))
+		continue
+	fi
+	used_bits=${stats% *}
+	max_bits=${stats#* }
+
+	used_pages=$((used_bits << order))
+	max_pages=$((max_bits << order))
+	total_kb=$((count * PAGE_KB))
+	used_kb=$((used_pages * PAGE_KB))
+	free_kb=$((total_kb - used_kb))
+	max_kb=$((max_pages * PAGE_KB))
+
+	check="ok"
+	if ! is_uint "$node_used"; then
+		check="node used n/a"
+	elif [ "$node_used" -ne "$used_pages" ]; then
+		check="diff used(node=$node_used, bitmap=$used_pages pages)"
+		DIFF=$((DIFF + 1))
+	fi
+	if is_uint "$node_max" && [ "$node_max" -ne "$max_pages" ]; then
+		if [ "$check" = "ok" ]; then
+			check="diff max(node=$node_max, bitmap=$max_pages pages)"
+		else
+			check="$check; max node=$node_max bitmap=$max_pages"
+		fi
+		DIFF=$((DIFF + 1))
+	fi
+
+	emit_row "$name" "$total_kb" "$used_kb" "$free_kb" "$max_kb" "$check"
+	cma_total_kb=$((cma_total_kb + total_kb))
+	cma_used_kb=$((cma_used_kb + used_kb))
+	cma_seen=1
+done
+
+# ---- MPP heap ----------------------------------------------------------
+if [ -d "$ROOT/mpp" ]; then
+	count=$(cat "$ROOT/mpp/count" 2>/dev/null)
+	node_used=$(cat "$ROOT/mpp/used" 2>/dev/null)
+	node_max=$(cat "$ROOT/mpp/maxchunk" 2>/dev/null)
+
+	if is_uint "$count"; then
+		stats=$(bitmap_stats "$count" "$ROOT/mpp/bitmap")
+		if [ -n "$stats" ]; then
+			used_bits=${stats% *}
+			max_bits=${stats#* }
+
+			total_kb=$((count * PAGE_KB))
+			used_kb=$((used_bits * PAGE_KB))
+			free_kb=$((total_kb - used_kb))
+			max_kb=$((max_bits * PAGE_KB))
+
+			check="ok"
+			if ! is_uint "$node_used"; then
+				check="node used n/a"
+			elif [ "$node_used" -ne "$used_bits" ]; then
+				check="diff used(node=$node_used, bitmap=$used_bits)"
+				DIFF=$((DIFF + 1))
+			fi
+			if is_uint "$node_max" && [ "$node_max" -ne "$max_bits" ]; then
+				if [ "$check" = "ok" ]; then
+					check="diff max(node=$node_max, bitmap=$max_bits)"
+				else
+					check="$check; max node=$node_max bitmap=$max_bits"
+				fi
+				DIFF=$((DIFF + 1))
+			fi
+
+			emit_row "mpp" "$total_kb" "$used_kb" "$free_kb" "$max_kb" "$check"
+			mpp_total_kb=$((total_kb))
+			mpp_used_kb=$((used_kb))
+			mpp_seen=1
+		else
+			echo "mpp: cannot read bitmap" >&2
+			ERRORS=$((ERRORS + 1))
+		fi
+	else
+		echo "mpp: cannot read count" >&2
+		ERRORS=$((ERRORS + 1))
+	fi
+fi
+
+awk -v ct="$cma_total_kb" -v cu="$cma_used_kb" \
+    -v mt="$mpp_total_kb" -v mu="$mpp_used_kb" \
+    -v cs="$cma_seen" -v ms="$mpp_seen" -v b="$BYTES" 'BEGIN {
+	mult = b ? 1024 : 1
+	u = (b ? "B" : "KiB")
+	printf "\nsummary:\n"
+	if (cs)
+		printf "  CMA:  used %.0f %s of %.0f %s\n",
+		       cu * mult, u, ct * mult, u
+	if (ms)
+		printf "  MPP:  used %.0f %s of %.0f %s\n",
+		       mu * mult, u, mt * mult, u
+	if (cs && ms) {
+		printf "  MPP heap is carved from CMA at boot, so its total is already\n"
+		printf "  included in the CMA used value; do not add the two rows.\n"
+	}
+}'
+
+if [ "$DIFF" -ne 0 ]; then
+	echo "dump_cma: warning: $DIFF debugfs node value(s) differ from bitmap;" >&2
+	echo "bitmap values are authoritative (a live system can also race the reads)." >&2
+fi
+if [ "$ERRORS" -ne 0 ]; then
+	echo "dump_cma: $ERRORS area(s) could not be read" >&2
+	exit 1
+fi
+
+exit 0

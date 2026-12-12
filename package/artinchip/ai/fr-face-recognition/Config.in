@@ -1,0 +1,48 @@
+menuconfig BR2_PACKAGE_FR_FACE_RECOGNITION
+	bool "fr-face-recognition"
+	depends on BR2_riscv && BR2_RISCV_64 && BR2_RISCV_ABI_LP64D
+	depends on BR2_RISCV_ISA_RVV && BR2_RISCV_ISA_RVXTHEAD
+	depends on BR2_PACKAGE_AIC_MPP_ARTVG
+	depends on !BR2_PACKAGE_AIC_MPP_USE_PREBUILT
+	depends on BR2_TOOLCHAIN_HAS_THREADS
+	depends on BR2_INSTALL_LIBSTDCPP # opencv5 preprocessing
+	depends on BR2_TOOLCHAIN_GCC_AT_LEAST_13 # opencv5
+	default n
+	select BR2_PACKAGE_V4L_UTILS
+	select BR2_PACKAGE_LIBDRM
+	select BR2_PACKAGE_OPENCV5
+	select BR2_PACKAGE_OPENCV5_SDK_LIBS
+	help
+	  Build the 1280x720 NV16 VIN/DRM face-recognition application,
+	  its frctl client, and the matching YuNet/SFace workers and models.
+	  The frozen workers require compatible C907 Linux ISA/runtime,
+	  RISC-V 64-bit LP64D ABI, compatible RVV 1.0/T-Head extensions,
+	  Linux vector context support, and SDK ArtVG and media/display
+	  interfaces. D33X PER1 is the validated reference platform;
+	  other chips/boards require independent compatibility validation.
+	  Enable the SDK's AIC MPP ArtVG library first. In this SDK it is
+	  source-built and unavailable with AIC MPP prebuilt mode.
+
+comment "fr-face-recognition workers require RV64 LP64D + V + compatible T-Head extensions"
+	depends on !BR2_riscv || !BR2_RISCV_64 || !BR2_RISCV_ABI_LP64D || !BR2_RISCV_ISA_RVV || !BR2_RISCV_ISA_RVXTHEAD
+
+comment "fr-face-recognition requires the SDK AIC MPP ArtVG library"
+	depends on BR2_riscv && BR2_RISCV_64 && BR2_RISCV_ABI_LP64D
+	depends on BR2_RISCV_ISA_RVV && BR2_RISCV_ISA_RVXTHEAD
+	depends on BR2_TOOLCHAIN_HAS_THREADS
+	depends on !BR2_PACKAGE_AIC_MPP_ARTVG && !BR2_PACKAGE_AIC_MPP_USE_PREBUILT
+
+comment "fr-face-recognition requires source-built AIC MPP ArtVG (disable prebuilt)"
+	depends on BR2_riscv && BR2_RISCV_64 && BR2_RISCV_ABI_LP64D
+	depends on BR2_RISCV_ISA_RVV && BR2_RISCV_ISA_RVXTHEAD
+	depends on BR2_TOOLCHAIN_HAS_THREADS && BR2_PACKAGE_AIC_MPP_USE_PREBUILT
+
+comment "fr-face-recognition requires a toolchain with threads"
+	depends on BR2_riscv && BR2_RISCV_64 && BR2_RISCV_ABI_LP64D
+	depends on BR2_RISCV_ISA_RVV && BR2_RISCV_ISA_RVXTHEAD
+	depends on !BR2_TOOLCHAIN_HAS_THREADS
+
+comment "fr-face-recognition requires a C++ toolchain with GCC >= 13 (OpenCV preprocessing)"
+	depends on BR2_riscv && BR2_RISCV_64 && BR2_RISCV_ABI_LP64D
+	depends on BR2_RISCV_ISA_RVV && BR2_RISCV_ISA_RVXTHEAD
+	depends on !BR2_INSTALL_LIBSTDCPP || !BR2_TOOLCHAIN_GCC_AT_LEAST_13

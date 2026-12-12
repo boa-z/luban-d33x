@@ -1,0 +1,175 @@
+#!/bin/sh
+#
+# S00display - Start MPP Display IPC Server for display composition
+#
+# This script starts the MPP Display Engine IPC server which handles
+# display composition requests from multiple clients and commits to
+# DRM at Line event.
+#
+
+NAME="mpp_disp_server"
+DAEMON="/usr/local/bin/$NAME"
+PIDFILE="/var/run/$NAME.pid"
+SOCKET_PATH="/tmp/mpp_disp_server.sock"
+DRM_NODE="/dev/dri/card0"
+LOGFILE="/var/log/$NAME.log"
+
+# Set library path for dynamic linker
+export LD_LIBRARY_PATH="/usr/local/lib:$LD_LIBRARY_PATH"
+
+start() {
+	echo "Starting $NAME..."
+
+	# Check if daemon binary exists
+	if [ ! -x "$DAEMON" ]; then
+		echo "ERROR: $DAEMON not found or not executable"
+		# Try alternative location
+		if [ -x "/usr/bin/$NAME" ]; then
+			DAEMON="/usr/bin/$NAME"
+			echo "Found at /usr/bin/$NAME"
+		else
+			echo "Please check if mpp_disp_server is installed"
+			return 1
+		fi
+	fi
+
+	# Check if already running
+	if [ -f "$PIDFILE" ]; then
+		PID=$(cat "$PIDFILE")
+		if kill -0 "$PID" 2>/dev/null; then
+			echo "$NAME is already running (PID: $PID)"
+			return 0
+		else
+			# Stale PID file
+			rm -f "$PIDFILE"
+		fi
+	fi
+
+	# Remove log file
+	rm -f "$LOGFILE"
+	touch "$LOGFILE"
+
+	# Remove stale socket file
+	rm -f "$SOCKET_PATH"
+
+	# Start daemon in background with output redirection
+	# $DAEMON -s "$SOCKET_PATH" -d "$DRM_NODE" > /dev/null 2>&1 &
+	$DAEMON -s "$SOCKET_PATH" -d "$DRM_NODE" > "$LOGFILE" 2>&1 &
+	SERVER_PID=$!
+
+	# Lower OOM score to protect display server from OOM killer
+	if [ -w /proc/$SERVER_PID/oom_score_adj ]; then
+		echo -900 > /proc/$SERVER_PID/oom_score_adj
+	fi
+
+	# Save PID file
+	echo $SERVER_PID > "$PIDFILE"
+
+	# Wait for the daemon to create its socket (usually a few ms)
+	COUNT=0
+	while [ $COUNT -lt 200 ] && kill -0 $SERVER_PID 2>/dev/null; do
+		[ -S "$SOCKET_PATH" ] && break
+		usleep 10000
+		COUNT=$((COUNT + 1))
+	done
+	if kill -0 $SERVER_PID 2>/dev/null; then
+		echo "$NAME started successfully (PID: $SERVER_PID)"
+		echo "Log file: $LOGFILE"
+		return 0
+	else
+		echo "Failed to start $NAME"
+		echo "Check log file: $LOGFILE"
+		rm -f "$PIDFILE"
+		return 1
+	fi
+}
+
+stop() {
+	echo "Stopping $NAME..."
+
+	if [ -f "$PIDFILE" ]; then
+		PID=$(cat "$PIDFILE")
+		if kill -0 "$PID" 2>/dev/null; then
+			# Send SIGTERM first
+			kill -TERM "$PID" 2>/dev/null
+
+			# Wait for process to terminate
+			COUNT=0
+			while kill -0 "$PID" 2>/dev/null; do
+				sleep 1
+				COUNT=$((COUNT + 1))
+				if [ $COUNT -ge 5 ]; then
+					echo "Force killing $NAME..."
+					kill -9 "$PID" 2>/dev/null
+					break
+				fi
+			done
+
+			rm -f "$PIDFILE"
+			echo "$NAME stopped"
+		else
+			echo "$NAME is not running (stale PID file)"
+			rm -f "$PIDFILE"
+		fi
+	else
+		# Try to find by name
+		PID=$(ps | grep "$NAME" | grep -v grep | awk '{print $1}')
+		if [ -n "$PID" ]; then
+			echo "Found $NAME running with PID: $PID"
+			kill -TERM "$PID" 2>/dev/null
+			sleep 2
+			if kill -0 "$PID" 2>/dev/null; then
+				kill -9 "$PID" 2>/dev/null
+			fi
+			echo "$NAME stopped"
+		else
+			echo "$NAME is not running"
+		fi
+	fi
+
+	# Remove socket file
+	rm -f "$SOCKET_PATH"
+}
+
+restart() {
+	stop
+	sleep 1
+	start
+}
+
+status() {
+	if [ -f "$PIDFILE" ]; then
+		PID=$(cat "$PIDFILE")
+		if kill -0 "$PID" 2>/dev/null; then
+			echo "$NAME is running (PID: $PID)"
+			return 0
+		else
+			echo "$NAME is not running (stale PID file)"
+			return 1
+		fi
+	else
+		echo "$NAME is not running"
+		return 1
+	fi
+}
+
+case "$1" in
+	start)
+		start
+		;;
+	stop)
+		stop
+		;;
+	restart|reload)
+		restart
+		;;
+	status)
+		status
+		;;
+	*)
+		echo "Usage: $0 {start|stop|restart|status}"
+		exit 1
+		;;
+esac
+
+exit $?

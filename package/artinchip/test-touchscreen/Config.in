@@ -1,0 +1,4 @@
+menuconfig BR2_PACKAGE_TEST_TOUCHSCREEN
+	bool "test-touchscreen"
+	default y
+	select BR2_PACKAGE_TSLIB

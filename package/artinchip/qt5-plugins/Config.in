@@ -1,0 +1,110 @@
+menuconfig BR2_PACKAGE_QT5_PLUGINS
+	bool "aic Qt5 plugins"
+	# NOTE: the plugins default to y so that enabling Qt is enough to get
+	# them; a board that wants a different Qt integration turns them off.
+	# The visibility rides on QT5BASE_GUI (which follows the Qt version)
+	# rather than on "BR2_PACKAGE_QT5_X || BR2_PACKAGE_QT5_7": a version
+	# switch in menuconfig would hide this entry and drop its value from
+	# .config.
+	#
+	# No "depends on BR2_PACKAGE_AIC_MPP" here: kconfig would move this
+	# menu into the aic-mpp menu (a menu depending on a menuconfig symbol
+	# is nested below it), which hides it from the ArtInChip packages
+	# list. The entries below carry that dependency themselves.
+	default y
+	depends on BR2_PACKAGE_QT5BASE_GUI
+	help
+	  ArtInChip plugins for Qt5: display QPA platform backend and
+	  hardware image format plugin. Built out-of-tree against the
+	  Qt installed in the staging sysroot.
+
+if BR2_PACKAGE_QT5_PLUGINS
+
+config BR2_PACKAGE_QT5_PLUGINS_AICDISPLAY
+	bool "aicdisplay - display QPA platform plugin"
+	default y
+	depends on BR2_PACKAGE_AIC_MPP
+	help
+	  ArtInChip display QPA (Qt Platform Abstraction) backend for Qt5.
+	  The paint engine (GE2D or ArtVG) links the aic-mpp graphics
+	  library, so aic-mpp is required. The display backend (DRM,
+	  mpp_disp or fbdev) is selected below and is compiled into the
+	  plugin at build time.
+
+choice
+	prompt "aicdisplay paint engine"
+	depends on BR2_PACKAGE_QT5_PLUGINS_AICDISPLAY
+	# The engine must match the graphics framework built by aic-mpp
+	# (mutually exclusive in hardware), so the default follows that
+	# choice and each entry requires its library to be present.
+	# "select" cannot be used here: kconfig silently ignores selects on
+	# choice members, and a mismatched engine would fail to link.
+	default BR2_PACKAGE_QT5_PLUGINS_AICDISPLAY_ENGINE_ARTVG \
+		if BR2_PACKAGE_AIC_MPP_ARTVG
+	default BR2_PACKAGE_QT5_PLUGINS_AICDISPLAY_ENGINE_GE2D \
+		if BR2_PACKAGE_AIC_MPP_GE
+
+	config BR2_PACKAGE_QT5_PLUGINS_AICDISPLAY_ENGINE_GE2D
+		bool "GE2D"
+		depends on BR2_PACKAGE_AIC_MPP_GE
+
+	config BR2_PACKAGE_QT5_PLUGINS_AICDISPLAY_ENGINE_ARTVG
+		bool "ArtVG"
+		depends on BR2_PACKAGE_AIC_MPP_ARTVG
+		help
+		  Compile the ArtVG vector graphics paint engine into the
+		  aicdisplay plugin: qmake receives AIC_DISPLAY_ARTVG=1 and the
+		  plugin links libartvg.
+
+	config BR2_PACKAGE_QT5_PLUGINS_AICDISPLAY_ENGINE_NONE
+		bool "none (CPU raster)"
+		help
+		  Build the aicdisplay plugin without a hardware paint engine:
+		  qmake receives neither AIC_DISPLAY_ARTVG nor AIC_DISPLAY_GE2D
+		  and the backing store runs the CPU raster path.
+endchoice
+
+choice
+	prompt "Display backend"
+	depends on BR2_PACKAGE_QT5_PLUGINS_AICDISPLAY
+	# mpp_disp is the display path on the chips that have the display
+	# engine (see target/Config.in); the other backends stay
+	# available for special setups.
+	default BR2_PACKAGE_QT5_PLUGINS_BACKEND_MPP_DISP if LUBAN_SOC_HAS_MPP_DISP
+	default BR2_PACKAGE_QT5_PLUGINS_BACKEND_FB
+	help
+	  Select the display backend compiled into the aicdisplay QPA
+	  plugin. mpp_disp is used where the chip has the display
+	  engine, fbdev elsewhere; DRM (KMS) stays available for
+	  special setups.
+
+config BR2_PACKAGE_QT5_PLUGINS_BACKEND_DRM
+	bool "DRM (KMS)"
+	select BR2_PACKAGE_LIBDRM
+
+config BR2_PACKAGE_QT5_PLUGINS_BACKEND_MPP_DISP
+	bool "mpp_disp"
+	select BR2_PACKAGE_AIC_MPP_DISP
+	select BR2_PACKAGE_LIBDRM
+	help
+	  Present through the mpp_disp library of aic-mpp instead of
+	  owning the DRM device: the plugin presents each frame as one
+	  mpp_disp layer. When mpp_disp_server is running (started by
+	  S00display, which also owns the DRM master) the plugin
+	  commits over IPC as a server client; otherwise it commits
+	  in-process. The plugin still opens /dev/dri read-only for
+	  mode probing and dumb screen buffers.
+
+config BR2_PACKAGE_QT5_PLUGINS_BACKEND_FB
+	bool "fbdev"
+
+endchoice
+
+config BR2_PACKAGE_QT5_PLUGINS_AICIMAGE
+	bool "aicimage - hardware image format plugin"
+	default y
+	depends on BR2_PACKAGE_AIC_MPP
+	help
+	  AIC hardware-decoded JPEG/PNG image format plugin (MPP).
+
+endif

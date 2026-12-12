@@ -1,0 +1,862 @@
+From 9198384598f6a85e5a54b838931649a0b0f9467b Mon Sep 17 00:00:00 2001
+From: "hanlei.liu" <hanlei.liu@artinchip.com>
+Date: Mon, 12 Oct 2026 16:51:35 +0800
+Subject: [PATCH] nimble: keep bonds across reboot and auto-connect
+
+The RAM store keeps bonds only in memory, so after a reboot the phone is
+still bonded but the host has no LTK to answer the LE Long Term Key Request
+with; encryption fails and the link drops. Persist the store and restore it
+at init.
+
+The rootfs on the nor board is a read-only squashfs, so the bond file cannot
+live under /var/lib there. Those images carry a 64K raw mtd partition named
+"userinfo" (one erase block, too small for jffs2, so it is erased and
+rewritten in place through the mtd character device). Nand boards boot from a
+writable ubifs and keep the file in /var/lib/nimble.
+
+Also lower the GATT procedure logs from INFO to DEBUG so that the per-request
+lines do not flood the console at the default log level.
+---
+ nimble/host/src/ble_gattc.c               |   40 +-
+ nimble/host/store/ram/src/ble_store_ram.c |  609 +++++++++++++++++++++++++++++
+ 2 files changed, 621 insertions(+), 28 deletions(-)
+
+diff --git a/nimble/host/src/ble_gattc.c b/nimble/host/src/ble_gattc.c
+--- a/nimble/host/src/ble_gattc.c
++++ b/nimble/host/src/ble_gattc.c
+@@ -504,7 +504,7 @@
+ static void
+ ble_gattc_log_proc_init(const char *name)
+ {
+-    BLE_HS_LOG(INFO, "GATT procedure initiated: %s", name);
++    BLE_HS_LOG(DEBUG, "GATT procedure initiated: %s", name);
+ }
+
+ static void
+@@ -514,7 +514,7 @@
+
+     ble_uuid_to_str(uuid, buf);
+
+-    BLE_HS_LOG(INFO, "%s", buf);
++    BLE_HS_LOG(DEBUG, "%s", buf);
+ }
+
+ static void
+@@ -522,14 +522,14 @@
+ {
+     ble_gattc_log_proc_init("discover service by uuid; uuid=");
+     ble_gattc_log_uuid(&proc->disc_svc_uuid.service_uuid.u);
+-    BLE_HS_LOG(INFO, "\n");
++    BLE_HS_LOG(DEBUG, "\n");
+ }
+
+ static void
+ ble_gattc_log_find_inc_svcs(struct ble_gattc_proc *proc)
+ {
+     ble_gattc_log_proc_init("find included services; ");
+-    BLE_HS_LOG(INFO, "start_handle=%d end_handle=%d\n",
++    BLE_HS_LOG(DEBUG, "start_handle=%d end_handle=%d\n",
+                proc->find_inc_svcs.prev_handle + 1,
+                proc->find_inc_svcs.end_handle);
+ }
+@@ -538,7 +538,7 @@
+ ble_gattc_log_disc_all_chrs(struct ble_gattc_proc *proc)
+ {
+     ble_gattc_log_proc_init("discover all characteristics; ");
+-    BLE_HS_LOG(INFO, "start_handle=%d end_handle=%d\n",
++    BLE_HS_LOG(DEBUG, "start_handle=%d end_handle=%d\n",
+                proc->disc_all_chrs.prev_handle + 1,
+                proc->disc_all_chrs.end_handle);
+ }
+@@ -547,18 +547,18 @@
+ ble_gattc_log_disc_chr_uuid(struct ble_gattc_proc *proc)
+ {
+     ble_gattc_log_proc_init("discover characteristics by uuid; ");
+-    BLE_HS_LOG(INFO, "start_handle=%d end_handle=%d uuid=",
++    BLE_HS_LOG(DEBUG, "start_handle=%d end_handle=%d uuid=",
+                proc->disc_chr_uuid.prev_handle + 1,
+                proc->disc_chr_uuid.end_handle);
+     ble_gattc_log_uuid(&proc->disc_chr_uuid.chr_uuid.u);
+-    BLE_HS_LOG(INFO, "\n");
++    BLE_HS_LOG(DEBUG, "\n");
+ }
+
+ static void
+ ble_gattc_log_disc_all_dscs(struct ble_gattc_proc *proc)
+ {
+     ble_gattc_log_proc_init("discover all descriptors; ");
+-    BLE_HS_LOG(INFO, "chr_val_handle=%d end_handle=%d\n",
++    BLE_HS_LOG(DEBUG, "chr_val_handle=%d end_handle=%d\n",
+                proc->disc_all_dscs.chr_val_handle,
+                proc->disc_all_dscs.end_handle);
+ }
+@@ -567,7 +567,7 @@
+ ble_gattc_log_read(uint16_t att_handle)
+ {
+     ble_gattc_log_proc_init("read; ");
+-    BLE_HS_LOG(INFO, "att_handle=%d\n", att_handle);
++    BLE_HS_LOG(DEBUG, "att_handle=%d\n", att_handle);
+ }
+
+ static void
+@@ -575,17 +575,17 @@
+                         const ble_uuid_t *uuid)
+ {
+     ble_gattc_log_proc_init("read by uuid; ");
+-    BLE_HS_LOG(INFO, "start_handle=%d end_handle=%d uuid=",
++    BLE_HS_LOG(DEBUG, "start_handle=%d end_handle=%d uuid=",
+                start_handle, end_handle);
+     ble_gattc_log_uuid(uuid);
+-    BLE_HS_LOG(INFO, "\n");
++    BLE_HS_LOG(DEBUG, "\n");
+ }
+
+ static void
+ ble_gattc_log_read_long(struct ble_gattc_proc *proc)
+ {
+     ble_gattc_log_proc_init("read long; ");
+-    BLE_HS_LOG(INFO, "att_handle=%d\n", proc->read_long.handle);
++    BLE_HS_LOG(DEBUG, "att_handle=%d\n", proc->read_long.handle);
+ }
+
+ static void
+@@ -594,11 +594,11 @@
+     int i;
+
+     ble_gattc_log_proc_init("read multiple; ");
+-    BLE_HS_LOG(INFO, "att_handles=");
++    BLE_HS_LOG(DEBUG, "att_handles=");
+     for (i = 0; i < num_handles; i++) {
+-        BLE_HS_LOG(INFO, "%s%d", i != 0 ? "," : "", handles[i]);
++        BLE_HS_LOG(DEBUG, "%s%d", i != 0 ? "," : "", handles[i]);
+     }
+-    BLE_HS_LOG(INFO, "\n");
++    BLE_HS_LOG(DEBUG, "\n");
+ }
+
+ static void
+@@ -613,14 +613,14 @@
+     }
+
+     ble_gattc_log_proc_init(name);
+-    BLE_HS_LOG(INFO, "att_handle=%d len=%d\n", att_handle, len);
++    BLE_HS_LOG(DEBUG, "att_handle=%d len=%d\n", att_handle, len);
+ }
+
+ static void
+ ble_gattc_log_write_long(struct ble_gattc_proc *proc)
+ {
+     ble_gattc_log_proc_init("write long; ");
+-    BLE_HS_LOG(INFO, "att_handle=%d len=%d\n",
++    BLE_HS_LOG(DEBUG, "att_handle=%d len=%d\n",
+                proc->write_long.attr.handle,
+                OS_MBUF_PKTLEN(proc->write_long.attr.om));
+ }
+@@ -631,7 +631,7 @@
+     int i;
+
+     ble_gattc_log_proc_init("write reliable; ");
+-    BLE_HS_LOG(INFO, "att_handles=");
++    BLE_HS_LOG(DEBUG, "att_handles=");
+     for (i = 0; i < proc->write_reliable.num_attrs; i++) {
+         BLE_HS_LOG(INFO, "%s%d", i != 0 ? "," : "",
+                    proc->write_reliable.attrs[i].handle);
+@@ -643,14 +643,14 @@
+ ble_gattc_log_notify(uint16_t att_handle)
+ {
+     ble_gattc_log_proc_init("notify; ");
+-    BLE_HS_LOG(INFO, "att_handle=%d\n", att_handle);
++    BLE_HS_LOG(DEBUG, "att_handle=%d\n", att_handle);
+ }
+
+ static void
+ ble_gattc_log_indicate(uint16_t att_handle)
+ {
+     ble_gattc_log_proc_init("indicate; ");
+-    BLE_HS_LOG(INFO, "att_handle=%d\n", att_handle);
++    BLE_HS_LOG(DEBUG, "att_handle=%d\n", att_handle);
+ }
+
+ /*****************************************************************************
+diff --git a/nimble/host/store/ram/src/ble_store_ram.c b/nimble/host/store/ram/src/ble_store_ram.c
+index 9359f6d..b69c0fc 100644
+--- a/nimble/host/store/ram/src/ble_store_ram.c
++++ b/nimble/host/store/ram/src/ble_store_ram.c
+@@ -28,8 +28,18 @@
+  * use store/config and set BLE_STORE_CONFIG_PERSIST to 0.
+  */
+
++#include <dirent.h>
++#include <errno.h>
++#include <fcntl.h>
+ #include <inttypes.h>
++#include <limits.h>
++#include <stdio.h>
+ #include <string.h>
++#include <sys/ioctl.h>
++#include <sys/stat.h>
++#include <unistd.h>
++
++#include <mtd/mtd-user.h>
+
+ #include "sysinit/sysinit.h"
+ #include "syscfg/syscfg.h"
+@@ -57,6 +67,570 @@ static struct ble_store_value_cccd
+
+ static int ble_store_ram_num_cccds;
+
++/*****************************************************************************
++ * $persist                                                                  *
++ *****************************************************************************/
++
++/* The database is persisted so that a reboot does not lose it.
++ *
++ * Losing it is not cosmetic. The phone stays bonded and reconnects on its own,
++ * but the controller then raises LE Long Term Key Request and the host has no
++ * key to answer with, so encryption fails and the link drops. That is what
++ * "the phone will not reconnect after a reboot" looks like from outside.
++ *
++ * Upstream points at store/config for this, but that backend needs the Mynewt
++ * conf subsystem and base64, neither of which exists in this Linux port, so
++ * the RAM store carries a persistence sidecar instead. The read/write/delete
++ * semantics above are untouched.
++ *
++ * Where the record lives is decided once, by ble_store_ram_select()
++ * in init: the file below when it can be written, otherwise the raw
++ * "userinfo" mtd partition. The header is checked on load (magic, struct
++ * sizes, capacities, counts) so a record written by a different build is
++ * discarded rather than misread as live key material.
++ */
++#ifndef BLE_STORE_RAM_PATH
++#define BLE_STORE_RAM_PATH "/var/lib/nimble/ble_pair_info"
++#endif
++
++/* Name of the raw mtd partition used when the file cannot be written. It is
++ * one erase block (64K), too small for a filesystem -- jffs2 refuses anything
++ * under five erase blocks -- so the bond record is erased and rewritten in
++ * place. */
++#define BLE_STORE_RAM_MTD_NAME  "userinfo"
++
++#define BLE_STORE_RAM_MAGIC     0x3150424e  /* "NBP1" */
++
++struct ble_store_ram_hdr {
++    uint32_t magic;
++    uint32_t sec_size;
++    uint32_t cccd_size;
++    uint32_t max_bonds;
++    uint32_t max_cccds;
++    uint32_t num_our_secs;
++    uint32_t num_peer_secs;
++    uint32_t num_cccds;
++};
++
++#if MYNEWT_VAL(BLE_STORE_MAX_BONDS) && MYNEWT_VAL(BLE_STORE_MAX_CCCDS)
++
++/*
++ * Where the bond record is persisted. Resolved once by
++ * ble_store_ram_select() in init and read-only afterwards: the
++ * filesystem and the partition table do not change while the host runs.
++ */
++enum ble_store_ram_persist {
++    BLE_STORE_RAM_NONE = 0,     /* neither usable; RAM only */
++    BLE_STORE_RAM_FILE,         /* BLE_STORE_RAM_PATH */
++    BLE_STORE_RAM_MTD,          /* raw "userinfo" partition */
++};
++
++static enum ble_store_ram_persist ble_store_ram_persist;
++
++#define BLE_STORE_RAM_MAX_RECORD \
++    (sizeof(struct ble_store_ram_hdr) + \
++     2 * MYNEWT_VAL(BLE_STORE_MAX_BONDS) * sizeof(struct ble_store_value_sec) + \
++     MYNEWT_VAL(BLE_STORE_MAX_CCCDS) * sizeof(struct ble_store_value_cccd))
++
++/* "mtd0".."mtdN": the read-only aliases in /sys/class/mtd (mtd0ro) are
++ * skipped, they have no name attribute anyway. */
++static int
++ble_store_ram_mtd_name_ok(const char *name)
++{
++    const char *p;
++
++    if (strncmp(name, "mtd", 3) != 0 || name[3] == '\0') {
++        return 0;
++    }
++
++    for (p = name + 3; *p != '\0'; p++) {
++        if (*p < '0' || *p > '9') {
++            return 0;
++        }
++    }
++
++    return 1;
++}
++
++/*
++ * Find the mtd character device whose partition name is BLE_STORE_RAM_MTD_NAME.
++ * The number is not hardcoded: it moves whenever a partition is added to or
++ * removed from image_cfg.json.
++ *
++ * Returns 0 and stores the device path in dev on success; -1 when the board
++ * has no such partition.
++ */
++static int
++ble_store_ram_mtd_find(char *dev, size_t dev_len)
++{
++    char sysname[PATH_MAX];
++    char name[64];
++    struct dirent *de;
++    DIR *dir;
++    FILE *fp;
++    int found = 0;
++
++    dir = opendir("/sys/class/mtd");
++    if (dir == NULL) {
++        BLE_HS_LOG(ERROR, "cannot open /sys/class/mtd: %s\n", strerror(errno));
++        return -1;
++    }
++
++    while ((de = readdir(dir)) != NULL) {
++        if (!ble_store_ram_mtd_name_ok(de->d_name)) {
++            continue;
++        }
++
++        snprintf(sysname, sizeof(sysname), "/sys/class/mtd/%s/name",
++                 de->d_name);
++        fp = fopen(sysname, "r");
++        if (fp == NULL) {
++            continue;
++        }
++
++        name[0] = '\0';
++        if (fgets(name, sizeof(name), fp) != NULL) {
++            name[strcspn(name, "\r\n")] = '\0';
++        }
++        fclose(fp);
++
++        if (strcmp(name, BLE_STORE_RAM_MTD_NAME) != 0) {
++            continue;
++        }
++
++        snprintf(dev, dev_len, "/dev/%s", de->d_name);
++        found = 1;
++        break;
++    }
++
++    closedir(dir);
++
++    return found ? 0 : -1;
++}
++
++static int
++ble_store_ram_mtd_present(void)
++{
++    char dev[PATH_MAX];
++
++    return ble_store_ram_mtd_find(dev, sizeof(dev)) == 0;
++}
++
++/*
++ * Open the "userinfo" partition read-write. mtdchar refuses O_RDWR on a
++ * partition that is not MTD_WRITEABLE, so a failure here means the record
++ * cannot be persisted.
++ */
++static int
++ble_store_ram_mtd_open(void)
++{
++    char dev[PATH_MAX];
++    int fd;
++
++    if (ble_store_ram_mtd_find(dev, sizeof(dev)) != 0) {
++        BLE_HS_LOG(ERROR, "mtd partition \"%s\" not found\n",
++                   BLE_STORE_RAM_MTD_NAME);
++        return -1;
++    }
++
++    fd = open(dev, O_RDWR);
++    if (fd < 0) {
++        BLE_HS_LOG(ERROR, "cannot open %s: %s\n", dev, strerror(errno));
++    }
++
++    return fd;
++}
++
++static int
++ble_store_ram_mtd_read(void *buf, size_t len)
++{
++    struct mtd_info_user info;
++    ssize_t n;
++    int fd;
++
++    fd = ble_store_ram_mtd_open();
++    if (fd < 0) {
++        return -1;
++    }
++
++    if (ioctl(fd, MEMGETINFO, &info) < 0) {
++        BLE_HS_LOG(ERROR, "MEMGETINFO on %s failed: %s\n",
++                   BLE_STORE_RAM_MTD_NAME, strerror(errno));
++        close(fd);
++        return -1;
++    }
++
++    if (len > info.size) {
++        len = info.size;
++    }
++
++    if (lseek(fd, 0, SEEK_SET) < 0) {
++        close(fd);
++        return -1;
++    }
++
++    n = read(fd, buf, len);
++    if (n < 0) {
++        BLE_HS_LOG(ERROR, "read %s failed: %s\n", BLE_STORE_RAM_MTD_NAME,
++                   strerror(errno));
++    }
++
++    close(fd);
++
++    return (int)n;
++}
++
++/*
++ * The partition is a single erase block, so a save is an erase followed by a
++ * rewrite of the whole record. A power cut in that window loses the bonds
++ * (the next boot sees a corrupt record and starts empty); there is no room
++ * for a second copy to fall back on.
++ */
++static int
++ble_store_ram_mtd_write(const void *buf, size_t len)
++{
++    struct erase_info_user erase;
++    struct mtd_info_user info;
++    ssize_t n;
++    int fd;
++
++    fd = ble_store_ram_mtd_open();
++    if (fd < 0) {
++        return -1;
++    }
++
++    if (ioctl(fd, MEMGETINFO, &info) < 0) {
++        BLE_HS_LOG(ERROR, "MEMGETINFO on %s failed: %s\n",
++                   BLE_STORE_RAM_MTD_NAME, strerror(errno));
++        close(fd);
++        return -1;
++    }
++
++    if (len > info.erasesize) {
++        BLE_HS_LOG(ERROR, "%s record (%u bytes) does not fit in one erase "
++                   "block (%u bytes)\n", BLE_STORE_RAM_MTD_NAME,
++                   (unsigned)len, (unsigned)info.erasesize);
++        close(fd);
++        return -1;
++    }
++
++    erase.start = 0;
++    erase.length = info.erasesize;
++
++    if (ioctl(fd, MEMERASE, &erase) < 0) {
++        BLE_HS_LOG(ERROR, "erase %s failed: %s\n", BLE_STORE_RAM_MTD_NAME,
++                   strerror(errno));
++        close(fd);
++        return -1;
++    }
++
++    if (lseek(fd, 0, SEEK_SET) < 0) {
++        close(fd);
++        return -1;
++    }
++
++    n = write(fd, buf, len);
++    if (n != (ssize_t)len) {
++        BLE_HS_LOG(ERROR, "write %s failed: %s\n", BLE_STORE_RAM_MTD_NAME,
++                   strerror(errno));
++        close(fd);
++        return -1;
++    }
++
++    close(fd);
++
++    return 0;
++}
++
++static size_t
++ble_store_ram_serialize(uint8_t *buf)
++{
++    struct ble_store_ram_hdr hdr;
++    size_t len = sizeof(hdr);
++
++    memset(&hdr, 0, sizeof(hdr));
++    hdr.magic = BLE_STORE_RAM_MAGIC;
++    hdr.sec_size = sizeof(struct ble_store_value_sec);
++    hdr.cccd_size = sizeof(struct ble_store_value_cccd);
++    hdr.max_bonds = MYNEWT_VAL(BLE_STORE_MAX_BONDS);
++    hdr.max_cccds = MYNEWT_VAL(BLE_STORE_MAX_CCCDS);
++    hdr.num_our_secs = ble_store_ram_num_our_secs;
++    hdr.num_peer_secs = ble_store_ram_num_peer_secs;
++    hdr.num_cccds = ble_store_ram_num_cccds;
++
++    memcpy(buf, &hdr, sizeof(hdr));
++
++    memcpy(buf + len, ble_store_ram_our_secs,
++           (size_t)ble_store_ram_num_our_secs * sizeof(struct ble_store_value_sec));
++    len += (size_t)ble_store_ram_num_our_secs *
++           sizeof(struct ble_store_value_sec);
++
++    memcpy(buf + len, ble_store_ram_peer_secs,
++           (size_t)ble_store_ram_num_peer_secs * sizeof(struct ble_store_value_sec));
++    len += (size_t)ble_store_ram_num_peer_secs *
++           sizeof(struct ble_store_value_sec);
++
++    memcpy(buf + len, ble_store_ram_cccds,
++           (size_t)ble_store_ram_num_cccds * sizeof(struct ble_store_value_cccd));
++    len += (size_t)ble_store_ram_num_cccds *
++           sizeof(struct ble_store_value_cccd);
++
++    return len;
++}
++
++/*
++ * mkdir -p the directory part of `path`. An existing directory is not an error;
++ * the result is deliberately unchecked because the fopen() below reports
++ * anything that actually matters.
++ */
++static void
++ble_store_ram_mkdir_p(const char *path)
++{
++    char dir[PATH_MAX];
++    char *p;
++
++    snprintf(dir, sizeof(dir), "%s", path);
++
++    for (p = dir + 1; *p != '\0'; p++) {
++        if (*p != '/') {
++            continue;
++        }
++        *p = '\0';
++        mkdir(dir, 0700);
++        *p = '/';
++    }
++}
++
++/*
++ * Can the bond record live in BLE_STORE_RAM_PATH? open() with O_CREAT is the
++ * probe: on a read-only filesystem it fails with EROFS whether or not the
++ * file already exists, which is exactly what save() would hit later. A file
++ * left behind empty on first boot is harmless; load() treats a zero-length
++ * record as "no bonds yet".
++ */
++static int
++ble_store_ram_file_probe(void)
++{
++    int fd;
++
++    ble_store_ram_mkdir_p(BLE_STORE_RAM_PATH);
++
++    fd = open(BLE_STORE_RAM_PATH, O_WRONLY | O_CREAT, 0600);
++    if (fd < 0) {
++        BLE_HS_LOG(INFO, "cannot use %s: %s\n", BLE_STORE_RAM_PATH,
++                   strerror(errno));
++        return 0;
++    }
++
++    close(fd);
++
++    return 1;
++}
++
++/*
++ * Decide where bonds are persisted, once per process:
++ *
++ *   - the file, when its directory and the file itself are writable;
++ *   - otherwise the raw "userinfo" mtd partition, when the board has one;
++ *   - otherwise RAM only, which means bonds do not survive a reboot.
++ *
++ * The answer cannot change while the host runs, so this is called from
++ * ble_store_ram_init() and save()/load() just read the result.
++ */
++static void
++ble_store_ram_select(void)
++{
++    if (ble_store_ram_file_probe()) {
++        ble_store_ram_persist = BLE_STORE_RAM_FILE;
++        BLE_HS_LOG(INFO, "storing bonds in %s\n", BLE_STORE_RAM_PATH);
++        return;
++    }
++
++    if (ble_store_ram_mtd_present()) {
++        ble_store_ram_persist = BLE_STORE_RAM_MTD;
++        BLE_HS_LOG(INFO, "storing bonds in mtd partition \"%s\"\n",
++                   BLE_STORE_RAM_MTD_NAME);
++        return;
++    }
++
++    ble_store_ram_persist = BLE_STORE_RAM_NONE;
++    BLE_HS_LOG(ERROR, "no writable bond store (neither %s nor mtd partition "
++               "\"%s\"); bonds will not survive a reboot\n",
++               BLE_STORE_RAM_PATH, BLE_STORE_RAM_MTD_NAME);
++}
++
++static void
++ble_store_ram_save(void)
++{
++    uint8_t buf[BLE_STORE_RAM_MAX_RECORD];
++    size_t len;
++
++    len = ble_store_ram_serialize(buf);
++
++    if (ble_store_ram_persist == BLE_STORE_RAM_MTD) {
++        ble_store_ram_mtd_write(buf, len);
++    } else if (ble_store_ram_persist == BLE_STORE_RAM_FILE) {
++        char pair_info_path[sizeof(BLE_STORE_RAM_PATH) + 8];
++        FILE *fp;
++
++        snprintf(pair_info_path, sizeof(pair_info_path), "%s.tmp",
++                 BLE_STORE_RAM_PATH);
++
++        /* The state directory is created at build time, but creating it here
++         * too means a rootfs that does not have it (or a trimmed image) still
++         * works. */
++        ble_store_ram_mkdir_p(BLE_STORE_RAM_PATH);
++
++        fp = fopen(pair_info_path, "wb");
++        if (fp == NULL) {
++            BLE_HS_LOG(ERROR, "cannot open %s: %s\n", pair_info_path,
++                       strerror(errno));
++            return;
++        }
++
++        if (fwrite(buf, 1, len, fp) != len) {
++            BLE_HS_LOG(ERROR, "write %s failed: %s\n", pair_info_path,
++                       strerror(errno));
++            fclose(fp);
++            remove(pair_info_path);
++            return;
++        }
++
++        /* Get the bytes onto the medium before the rename makes the name point
++         * at them, so a power cut in between cannot leave a good name on a
++         * short file. */
++        fflush(fp);
++        fsync(fileno(fp));
++        fclose(fp);
++
++        if (rename(pair_info_path, BLE_STORE_RAM_PATH) != 0) {
++            BLE_HS_LOG(ERROR, "rename %s to %s failed: %s\n", pair_info_path,
++                       BLE_STORE_RAM_PATH, strerror(errno));
++            remove(pair_info_path);
++        }
++    }
++}
++
++static void
++ble_store_ram_load(void)
++{
++    uint8_t buf[BLE_STORE_RAM_MAX_RECORD];
++    struct ble_store_ram_hdr hdr;
++    size_t len = 0;
++    size_t need;
++    int rc;
++
++    if (ble_store_ram_persist == BLE_STORE_RAM_MTD) {
++        rc = ble_store_ram_mtd_read(buf, sizeof(buf));
++        if (rc <= 0) {
++            return;
++        }
++        len = (size_t)rc;
++    } else if (ble_store_ram_persist == BLE_STORE_RAM_FILE) {
++        FILE *fp;
++
++        fp = fopen(BLE_STORE_RAM_PATH, "rb");
++        if (fp == NULL) {
++            /* A missing file is the normal first-boot case and is not an
++             * error. Any other reason means the bonds will not come back,
++             * which is worth saying out loud. */
++            if (errno != ENOENT) {
++                BLE_HS_LOG(ERROR, "cannot open %s: %s\n", BLE_STORE_RAM_PATH,
++                           strerror(errno));
++            }
++            return;
++        }
++
++        len = fread(buf, 1, sizeof(buf), fp);
++        if (ferror(fp)) {
++            BLE_HS_LOG(ERROR, "read %s failed: %s\n", BLE_STORE_RAM_PATH,
++                       strerror(errno));
++            fclose(fp);
++            return;
++        }
++        fclose(fp);
++    }
++
++    if (len == 0) {
++        /* No record: first boot, the empty file the init probe created, or no
++         * persistence target at all (BLE_STORE_RAM_NONE). Not an error. */
++        return;
++    }
++
++    if (len < sizeof(hdr)) {
++        BLE_HS_LOG(ERROR, "persist %d: record too short; ignoring it\n",
++                   (int)ble_store_ram_persist);
++        return;
++    }
++
++    memcpy(&hdr, buf, sizeof(hdr));
++
++    if (hdr.magic != BLE_STORE_RAM_MAGIC) {
++        /* Erased nor block, or data left over from before the partition was
++         * added: there is simply no record here, which is the normal
++         * first-boot state and not worth an error. */
++        if (hdr.magic != 0xffffffffu) {
++            BLE_HS_LOG(INFO, "persist %d: no bond record\n",
++                       (int)ble_store_ram_persist);
++        }
++        return;
++    }
++
++    if (hdr.sec_size != sizeof(struct ble_store_value_sec) ||
++        hdr.cccd_size != sizeof(struct ble_store_value_cccd) ||
++        hdr.max_bonds != MYNEWT_VAL(BLE_STORE_MAX_BONDS) ||
++        hdr.max_cccds != MYNEWT_VAL(BLE_STORE_MAX_CCCDS) ||
++        hdr.num_our_secs > (uint32_t)MYNEWT_VAL(BLE_STORE_MAX_BONDS) ||
++        hdr.num_peer_secs > (uint32_t)MYNEWT_VAL(BLE_STORE_MAX_BONDS) ||
++        hdr.num_cccds > (uint32_t)MYNEWT_VAL(BLE_STORE_MAX_CCCDS)) {
++        BLE_HS_LOG(ERROR, "persist %d: record from a different build; "
++                   "ignoring it\n", (int)ble_store_ram_persist);
++        return;
++    }
++
++    need = sizeof(hdr) +
++           ((size_t)hdr.num_our_secs + hdr.num_peer_secs) *
++               sizeof(struct ble_store_value_sec) +
++           (size_t)hdr.num_cccds * sizeof(struct ble_store_value_cccd);
++
++    if (need > len) {
++        /* The counters are only published once everything has been read, so a
++         * short read leaves the half-filled arrays unreachable rather than
++         * handing out partial records. */
++        BLE_HS_LOG(ERROR, "persist %d: short read; ignoring it\n",
++                   (int)ble_store_ram_persist);
++        return;
++    }
++
++    {
++        const uint8_t *p = buf + sizeof(hdr);
++
++        memcpy(ble_store_ram_our_secs, p,
++               (size_t)hdr.num_our_secs * sizeof(struct ble_store_value_sec));
++        p += (size_t)hdr.num_our_secs * sizeof(struct ble_store_value_sec);
++
++        memcpy(ble_store_ram_peer_secs, p,
++               (size_t)hdr.num_peer_secs * sizeof(struct ble_store_value_sec));
++        p += (size_t)hdr.num_peer_secs * sizeof(struct ble_store_value_sec);
++
++        memcpy(ble_store_ram_cccds, p,
++               (size_t)hdr.num_cccds * sizeof(struct ble_store_value_cccd));
++    }
++
++    ble_store_ram_num_our_secs = (int)hdr.num_our_secs;
++    ble_store_ram_num_peer_secs = (int)hdr.num_peer_secs;
++    ble_store_ram_num_cccds = (int)hdr.num_cccds;
++
++    BLE_HS_LOG(INFO, "restored %d bond(s) (persist %d)\n",
++               ble_store_ram_num_our_secs, (int)ble_store_ram_persist);
++}
++
++#else
++#define ble_store_ram_select()
++#define ble_store_ram_save()
++#define ble_store_ram_load()
++#endif
++
+ /*****************************************************************************
+  * $sec                                                                      *
+  *****************************************************************************/
+@@ -213,7 +787,7 @@ ble_store_ram_delete_sec(const struct ble_store_key_sec *key_sec,
+         return BLE_HS_ENOENT;
+     }
+
+-    rc = ble_store_ram_delete_obj(value_secs, sizeof *value_secs, idx,
++    rc = ble_store_ram_delete_obj(value_secs, sizeof(*value_secs), idx,
+                                   num_value_secs);
+     if (rc != 0) {
+         return rc;
+@@ -365,7 +939,7 @@ ble_store_ram_delete_cccd(const struct ble_store_key_cccd *key_cccd)
+     }
+
+     rc = ble_store_ram_delete_obj(ble_store_ram_cccds,
+-                                  sizeof *ble_store_ram_cccds,
++                                  sizeof(*ble_store_ram_cccds),
+                                   idx,
+                                   &ble_store_ram_num_cccds);
+     if (rc != 0) {
+@@ -487,19 +1061,27 @@ ble_store_ram_write(int obj_type, const union ble_store_value *val)
+     switch (obj_type) {
+     case BLE_STORE_OBJ_TYPE_PEER_SEC:
+         rc = ble_store_ram_write_peer_sec(&val->sec);
+-        return rc;
++        break;
+
+     case BLE_STORE_OBJ_TYPE_OUR_SEC:
+         rc = ble_store_ram_write_our_sec(&val->sec);
+-        return rc;
++        break;
+
+     case BLE_STORE_OBJ_TYPE_CCCD:
+         rc = ble_store_ram_write_cccd(&val->cccd);
+-        return rc;
++        break;
+
+     default:
+         return BLE_HS_ENOTSUP;
+     }
++
++    /* Persisting here rather than in each of the three writers above: this is
++     * the only way in, so one hook covers every mutation. */
++    if (rc == 0) {
++        ble_store_ram_save();
++    }
++
++    return rc;
+ }
+
+ int
+@@ -510,19 +1092,25 @@ ble_store_ram_delete(int obj_type, const union ble_store_key *key)
+     switch (obj_type) {
+     case BLE_STORE_OBJ_TYPE_PEER_SEC:
+         rc = ble_store_ram_delete_peer_sec(&key->sec);
+-        return rc;
++        break;
+
+     case BLE_STORE_OBJ_TYPE_OUR_SEC:
+         rc = ble_store_ram_delete_our_sec(&key->sec);
+-        return rc;
++        break;
+
+     case BLE_STORE_OBJ_TYPE_CCCD:
+         rc = ble_store_ram_delete_cccd(&key->cccd);
+-        return rc;
++        break;
+
+     default:
+         return BLE_HS_ENOTSUP;
+     }
++
++    if (rc == 0) {
++        ble_store_ram_save();
++    }
++
++    return rc;
+ }
+
+ void
+@@ -539,4 +1127,9 @@ ble_store_ram_init(void)
+     ble_store_ram_num_our_secs = 0;
+     ble_store_ram_num_peer_secs = 0;
+     ble_store_ram_num_cccds = 0;
++
++    /* Resolve the persistence target once; save() and load() only read it. */
++    ble_store_ram_select();
++
++    ble_store_ram_load();
+ }

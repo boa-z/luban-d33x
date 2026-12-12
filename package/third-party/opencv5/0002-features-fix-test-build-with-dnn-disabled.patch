@@ -1,0 +1,42 @@
+From: Xuantie SDK adaptation
+Subject: [PATCH] features: fix test build with DNN disabled
+
+When OpenCV is configured with -DBUILD_opencv_dnn=OFF,
+modules/features/test/test_aliked_lightglue.cpp fails to compile:
+
+  error: 'required_opencv_test_namespace' was not declared in this scope
+  error: 'ALIKED' has not been declared
+
+Two reasons:
+1. the "#else // !HAVE_OPENCV_DNN" branch references ALIKED and
+   LightGlueMatcher, but those classes are not declared at all when the
+   DNN module is disabled, so the "not_available" checks are meaningless;
+2. the "#endif" is placed before the closing "}} // namespace opencv_test",
+   so the namespace is opened only under "#ifdef HAVE_OPENCV_DNN" but is
+   closed unconditionally.
+
+Drop the useless "#else" branch and move "#endif" after the closing
+braces. Upstream issue, reported against OpenCV 5.0.0.
+---
+--- a/modules/features/test/test_aliked_lightglue.cpp
++++ b/modules/features/test/test_aliked_lightglue.cpp
+@@ -154,18 +154,6 @@
+     }
+ }
+ 
+-#else  // !HAVE_OPENCV_DNN
+-
+-TEST(Features2d_ALIKED, not_available)
+-{
+-    EXPECT_THROW(ALIKED::create("dummy.onnx"), cv::Exception);
+-}
+-
+-TEST(Features2d_LightGlueMatcher, not_available)
+-{
+-    EXPECT_THROW(LightGlueMatcher::create("dummy.onnx"), cv::Exception);
+-}
++}}  // namespace opencv_test
+ 
+ #endif  // HAVE_OPENCV_DNN
+-
+-}}  // namespace opencv_test

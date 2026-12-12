@@ -1,0 +1,12 @@
+config BR2_PACKAGE_TEST_QT5_PLUGINS
+	bool "test-qt5-plugins"
+	depends on BR2_PACKAGE_QT5_PLUGINS_AICDISPLAY
+	depends on BR2_PACKAGE_QT5BASE_WIDGETS
+	help
+	  Qt5 test application for verifying the AIC Qt5 plugins
+	  (libqaicdisplay.so display QPA backend and libqaicimage.so hardware
+	  image format plugin). Renders color bars with platform
+	  and screen information overlay.
+
+	  Usage on target:
+	    QT_QPA_PLATFORM=aicdisplay test_qt5_plugins

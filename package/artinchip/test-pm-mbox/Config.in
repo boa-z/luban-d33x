@@ -1,0 +1,3 @@
+menuconfig BR2_PACKAGE_TEST_PM_MBOX
+	bool "test-pm-mbox"
+	default n

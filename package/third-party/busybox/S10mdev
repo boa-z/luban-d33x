@@ -1,0 +1,113 @@
+#!/bin/sh
+#
+# Run the mdev daemon
+#
+
+DAEMON="mdev"
+PIDFILE="/var/run/$DAEMON.pid"
+
+MDEV_COLDPLUG_MODE="${MDEV_COLDPLUG_MODE:-modalias}"
+MDEV_COLDPLUG_MODULES="${MDEV_COLDPLUG_MODULES:-}"
+[ ! -r /etc/default/mdev ] || . /etc/default/mdev
+
+module_is_listed() {
+	module_name="$1"
+	modules_file="$2"
+
+	[ -r "$modules_file" ] || return 1
+
+	while IFS=: read -r module_path module_dependencies; do
+		module_file=${module_path##*/}
+		case "$module_file" in
+		  "$module_name.ko"|"$module_name.ko."*)
+			return 0
+			;;
+		esac
+	done < "$modules_file"
+
+	return 1
+}
+
+load_explicit_modules() {
+	[ -n "$MDEV_COLDPLUG_MODULES" ] || return 0
+
+	modules_dir="/lib/modules/$(uname -r)"
+	modules_dep="$modules_dir/modules.dep"
+	modules_builtin="$modules_dir/modules.builtin"
+
+	for module_name in $MDEV_COLDPLUG_MODULES; do
+		if [ -d "/sys/module/$module_name" ] || \
+		   module_is_listed "$module_name" "$modules_builtin"; then
+			continue
+		fi
+
+		if ! module_is_listed "$module_name" "$modules_dep"; then
+			echo "ERROR: module is neither built in nor available: $module_name" >&2
+			return 1
+		fi
+
+		modprobe "$module_name" || {
+			status=$?
+			echo "ERROR: failed to load module: $module_name" >&2
+			return $status
+		}
+	done
+
+	return 0
+}
+
+start() {
+	echo -n "Starting $DAEMON... "
+	start-stop-daemon -S -b -m -p $PIDFILE -x /sbin/mdev -- -df
+	daemon_status=$?
+	[ $daemon_status -eq 0 ] && echo "OK" || echo "ERROR"
+
+	# coldplug modules
+	case "$MDEV_COLDPLUG_MODE" in
+	  none)
+		return $daemon_status
+		;;
+	  explicit)
+		load_explicit_modules
+		coldplug_status=$?
+		[ $coldplug_status -ne 0 ] && return $coldplug_status
+		return $daemon_status
+		;;
+	  modalias)
+		;;
+	  *)
+		echo "ERROR: unsupported mdev coldplug mode: $MDEV_COLDPLUG_MODE"
+		return 2
+		;;
+	esac
+
+	find /sys/ -name modalias -print0 | \
+		xargs -0 sort -u | \
+		tr '\n' '\0' | \
+		xargs -0 modprobe -abq
+	coldplug_status=$?
+	[ $coldplug_status -ne 0 ] && return $coldplug_status
+	return $daemon_status
+}
+
+stop() {
+	echo -n "Stopping $DAEMON... "
+	start-stop-daemon -K -p $PIDFILE
+	[ $? -eq 0 ] && echo "OK" || echo "ERROR"
+}
+
+restart() {
+	stop
+	start
+}
+
+case "$1" in
+  start|stop|restart)
+	"$1"
+	;;
+  *)
+	echo "Usage: $0 {start|stop|restart}"
+	exit 1
+esac
+
+exit $?

@@ -1,0 +1,22 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: huahui.mai <huahui.mai@artmem.com>
+Date: Mon, 23 Jun 2026 00:00:00 +0800
+Subject: [PATCH] fix: restrict access(none, ...) attribute to GCC >= 12
+
+The access(none, ...) mode was introduced in GCC 12. GCC 10 and 11
+only support read_only, read_write, and write_only modes, causing
+compilation errors with older toolchains.
+
+--- a/include/cmocka.h
++++ b/include/cmocka.h
+@@ -251,9 +251,9 @@
+  * https://gcc.gnu.org/onlinedocs/gcc-12.2.0/gcc/Common-Function-Attributes.html#Common-Function-Attributes
+  */
+ #ifdef __has_attribute
+-#if __has_attribute(access)
++#if __has_attribute(access) && defined(__GNUC__) && (__GNUC__ >= 12)
+ #define CMOCKA_NO_ACCESS_ATTRIBUTE \
+     __attribute__((access(none, 1), access(none, 2)))
+ #endif
+ #endif
+ #ifndef CMOCKA_NO_ACCESS_ATTRIBUTE
